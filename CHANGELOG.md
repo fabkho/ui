@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/fabkho/ui/compare/v0.13.2...v0.13.3) (2026-12-17)
+
+
+### Fixes
+
+* **chat:** the split send tab shows only its icon ([#59](https://github.com/fabkho/ui/issues/59)) ([63fc31f](https://github.com/fabkho/ui/commit/63fc31f94736ebc3844dba8676d2eeaf6bfc9572))
+
 ## [0.13.2](https://github.com/fabkho/ui/compare/v0.13.1...v0.13.2) (2026-11-09)
 
 
