@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   MENU_FULL_ROOM,
   actionsFold,
-  isMarked,
   menuHints,
   menuMaxHeight,
   menuTarget,
@@ -43,10 +42,6 @@ describe('the tone', () => {
   it('is neutral for no tone, an unknown one, or no option', () => {
     expect(toneOf({ value: 'x', label: 'X', tone: 'loud' as never })).toBe('neutral')
     expect(toneOf(undefined)).toBe('neutral')
-  })
-  it('marks every option but the neutral one, which says its words on the tab', () => {
-    expect(options.map(isMarked)).toEqual([true, false, true])
-    expect(isMarked(undefined)).toBe(false)
   })
 })
 

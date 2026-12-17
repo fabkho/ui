@@ -14,7 +14,7 @@ export const SEND_TONES: readonly SendTone[] = ['neutral', 'accent', 'quiet']
 export interface SendOption {
   /** What `v-model:sendAs` holds while this one is selected. */
   value: string
-  /** Its words: in the menu, and on the button's tab when the option is marked (any tone but `neutral`). */
+  /** Its words: in the menu and in the accessible names (`Send to: …`, `Send · …`). */
   label: string
   /** A line under the label in the menu; dropped where the keyboard leaves the menu little room. */
   hint?: string
@@ -35,11 +35,6 @@ export function selectedOption(options: readonly SendOption[] | undefined, value
 /** The tone of an option; one the base does not know draws as `neutral`. */
 export function toneOf(option: SendOption | undefined): SendTone {
   return SEND_TONES.find(tone => tone === option?.tone) ?? 'neutral'
-}
-
-/** A marked option says its words on the button's tab, so the audience is read, not only seen (`neutral` is the unmarked one). */
-export function isMarked(option: SendOption | undefined): boolean {
-  return toneOf(option) !== 'neutral'
 }
 
 /** Where the arrow keys go in a menu of `count` items from item `at` (APG "Menu button"): up and down wrap, Home and End go to the ends. Null: not a menu key. */
