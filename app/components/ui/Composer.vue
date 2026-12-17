@@ -22,7 +22,7 @@ import {
 } from '../../utils/chat/voiceGesture'
 import { fillWords } from '../../utils/chat/words'
 import type { BubbleQuote } from '../../utils/chat/message'
-import { actionsFold, isMarked, menuHints, menuMaxHeight, menuTarget, selectedOption, toneOf, type SendOption } from '../../utils/chat/sendAs'
+import { actionsFold, menuHints, menuMaxHeight, menuTarget, selectedOption, toneOf, type SendOption } from '../../utils/chat/sendAs'
 
 // The composer (moved into the base unchanged in look and behaviour): a search palette's query
 // row — a glass capsule floating over the page where the tab bar
@@ -47,8 +47,8 @@ import { actionsFold, isMarked, menuHints, menuMaxHeight, menuTarget, selectedOp
 //  - THE CUE RULE: the selected option is shown by the button itself, before anything is sent. Its icon is on the
 //    tab; its `tone` colours the whole pill while there is something to send (`data-tone` on the capsule):
 //    `neutral` (default) the usual ink button, `accent` the deep amber (`--color-accent-ink`), `quiet` a raised,
-//    calmer one. A MARKED option (any tone but neutral, or one without an icon) also says its `label` on the tab, so
-//    the audience is read, not only seen; the neutral one is the icon alone. The send button's name says it too
+//    calmer one. The tab shows the icon alone; the option's `label` lives only in the open menu
+//    and in the accessible names. The send button's name says it too
 //    ("Send · Everyone"), the tab's is "`sendAsLabel`: label" (words: `ui.text.chat.composer.sendAs`, which says whom
 //    the message goes to, not the manner of sending it: "Send to", an app's own "Senden an"). With nothing
 //    to send the pill is a quiet fill whatever the tone. An app restyles a tone with `--composer-tone-<tone>-bg` and
@@ -560,8 +560,6 @@ function onKey(event: KeyboardEvent) {
 const splitOn = computed(() => (props.sendOptions?.length ?? 0) > 0)
 const current = computed(() => selectedOption(props.sendOptions, sendAs.value))
 const tone = computed(() => toneOf(current.value))
-/** The tab says the option's words when it is marked (a tone), or has no icon to say it with. */
-const tabWord = computed(() => isMarked(current.value) || !current.value?.icon)
 const sendAsText = computed(() => props.sendAsLabel ?? chat.value.composer.sendAs)
 const tabName = computed(() => (current.value ? `${sendAsText.value}: ${current.value.label}` : sendAsText.value))
 const sendName = computed(() => (splitOn.value && current.value ? `${chat.value.composer.send} · ${current.value.label}` : chat.value.composer.send))
@@ -868,7 +866,6 @@ defineExpose({ focus: () => field.value?.focus(), blur })
           @click="onTab"
         >
           <UiIcon v-if="current?.icon" :name="current.icon" :size="18" />
-          <span v-if="tabWord" class="tab-word" :data-testid="`${testid}.sendAsWord`">{{ current?.label }}</span>
           <UiIcon name="chevron" :size="10" class="-rotate-90" />
         </button>
         <div v-if="menuOpen && splitOn && !recording" class="pop" :style="menuStyle" :data-testid="`${testid}.sendAsPopover`">

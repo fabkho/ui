@@ -819,24 +819,26 @@ export const SplitRest: Story = { ...split }
 /** Typing to Friends: the usual ink button, the tab with the people icon and a chevron. */
 export const SplitTyping: Story = { ...split, args: { ...split.args, modelValue: 'The ending broke me, in the best way.' } }
 
-/** Everyone, typing: the whole button takes the deep amber and the tab says "Everyone". The tone is the cue before sending. */
+/** Everyone, typing: the whole button takes the deep amber and the tab carries the globe (icon only). The tone is the cue before sending. */
 export const SplitEveryone: Story = {
   ...split,
   args: { ...split.args, sendAs: 'all', modelValue: 'Chapter 12 is the best one so far.' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(sendAsTab(canvas)).toHaveTextContent('Everyone')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Everyone')
+    await expect(sendAsTab(canvas)).not.toHaveTextContent('Everyone')
     await expect(canvas.getByTestId('chat.composer')).toHaveAttribute('data-tone', 'accent')
   },
 }
 
-/** Only me, typing: the quiet tone, a raised button, and the tab says "Only me" with the lock. */
+/** Only me, typing: the quiet tone, a raised button, and the tab carries the lock (icon only). */
 export const SplitOnlyMe: Story = {
   ...split,
   args: { ...split.args, sendAs: 'me', modelValue: 'Note to self: reread the letter scene.' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(sendAsTab(canvas)).toHaveTextContent('Only me')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Only me')
+    await expect(sendAsTab(canvas)).not.toHaveTextContent('Only me')
     await expect(canvas.getByTestId('chat.composer')).toHaveAttribute('data-tone', 'quiet')
   },
 }
@@ -886,7 +888,7 @@ export const SplitTapSendsInTheCurrentOption: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Send · Everyone' }))
     await expect(args.onSend).toHaveBeenCalledTimes(1)
     await expect(canvas.getByTestId('sent')).toHaveTextContent('all: Hello, readers!')
-    await expect(sendAsTab(canvas)).toHaveTextContent('Everyone')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Everyone')
     await expect(canvas.queryByRole('menu')).toBeNull()
   },
 }
@@ -922,7 +924,7 @@ export const SplitMenuKeyboard: Story = {
     await expect(canvas.queryByRole('menu')).toBeNull()
     await expect(tab).toHaveFocus()
     await expect(tab).toHaveAttribute('aria-expanded', 'false')
-    await expect(tab).toHaveTextContent('Everyone')
+    await expect(tab).not.toHaveTextContent('Everyone')
     await expect(tab).toHaveAccessibleName('Send to: Everyone')
   },
 }
@@ -1001,12 +1003,12 @@ export const SplitCueFollowsTheChoice: Story = {
     }
     await choose(/Everyone/)
     await expect(form).toHaveAttribute('data-tone', 'accent')
-    await expect(tab).toHaveTextContent('Everyone')
+    await expect(tab).toHaveAccessibleName('Send to: Everyone')
     await waitFor(() => expect(colour(pill)).not.toBe(neutral))
     const accent = colour(pill)
     await choose(/Only me/)
     await expect(form).toHaveAttribute('data-tone', 'quiet')
-    await expect(tab).toHaveTextContent('Only me')
+    await expect(tab).toHaveAccessibleName('Send to: Only me')
     await waitFor(() => expect(colour(pill)).not.toBe(accent))
     await expect(colour(pill)).not.toBe(neutral)
     await choose(/Friends/)
@@ -1208,7 +1210,7 @@ export const SplitStaysWithTheKeyboard: Story = {
     await expect(field).toHaveFocus()
     await userEvent.click(canvas.getByRole('menuitemradio', { name: /Only me/ }))
     await expect(canvas.queryByRole('menu')).toBeNull()
-    await expect(sendAsTab(canvas)).toHaveTextContent('Only me')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Only me')
     await expect(field).toHaveFocus()
     // Escape from the field closes a menu that left the focus there.
     await userEvent.click(sendAsTab(canvas))
@@ -1262,7 +1264,7 @@ export const SplitLargeText: Story = {
   args: { ...split.args, sendAs: 'all', modelValue: 'Big text' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(sendAsTab(canvas)).toHaveTextContent('Everyone')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Everyone')
     await userEvent.click(sendAsTab(canvas))
     const menu = canvas.getByRole('menu')
     const frame = (canvasElement.firstElementChild as HTMLElement).getBoundingClientRect()
@@ -1288,7 +1290,7 @@ export const SplitReducedMotion: Story = {
     const pop = canvas.getByTestId('chat.sendAsPopover')
     await waitFor(() => expect(getComputedStyle(pop).animationName === 'none' || Number.parseFloat(getComputedStyle(pop).animationDuration) < 0.02).toBe(true))
     await userEvent.click(canvas.getByRole('menuitemradio', { name: /Everyone/ }))
-    await expect(sendAsTab(canvas)).toHaveTextContent('Everyone')
+    await expect(sendAsTab(canvas)).toHaveAccessibleName('Send to: Everyone')
   },
 }
 
