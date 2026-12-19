@@ -31,6 +31,8 @@
     "build-storybook": "storybook build -o storybook-static"
   },
   "dependencies": {
+    "@iconify-json/lucide": "1.2.168",
+    "@nuxt/icon": "2.6.5",
     "thumbhash": "0.1.1"
   },
   "peerDependencies": {

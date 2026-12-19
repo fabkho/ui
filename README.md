@@ -74,7 +74,7 @@ layer's components.
    An app with a language switch keeps them current with `updateAppConfig`. The chat's words are
    `ui.text.chat.*` (Storybook's chat pages list them); `useUiText()` reads them in components.
 3. **Other app config keys**, all optional:
-   - `ui.icons`: SVG shapes on the 24-unit grid under an `IconName`; a name left out keeps the layer's drawing.
+   - `ui.icons`: SVG shapes on the 24-unit grid under an `IconName`; a name left out keeps the layer's drawing (Lucide, or the layer's own glyph for `leading0`–`leading3` / `margins0`–`margins3`). It replaces the layer's drawing for that name only.
    - `ui.cover.sources(src, size)` and `ui.cover.artworkOf(url)`: how an app's cover CDN sizes and names its images.
    - `ui.ambient.grain`: `image` (default) or `inline`.
 4. **Overrides are visible.** Nuxt gives an app's file priority over a base file of the same name (an app's
@@ -92,6 +92,29 @@ layer's components.
 6. **Releases.** Nothing is pushed into an app. Each app pulls a release with a bump pull request that its owner
    reviews; the app keeps its pinned tag until then, and can pin an older one again (the rollback).
 
+## Icons
+
+`UiIcon` draws **Lucide** icons (`lucide:*`, by Iconify) through **`@nuxt/icon`**; the layer's `nuxt.config.ts`
+registers the module and ships the icons as inline SVG from a build-time client bundle. The whole set is the
+same 89 `IconName`s as before (`app/components/ui/Icon.vue`); the name → Lucide mapping lives in
+`app/utils/icons.ts`.
+
+- **Bundled offline, never the Iconify API.** `provider: 'none'`, `fallbackToApi: false`, `serverBundle: false`
+  and `clientBundle.icons` set to the mapped ids only: a client-only/`nuxt generate` app renders the icons with no
+  request to `api.iconify.design`, including for the offline PWA. Only the mapped icons ship, not the ~2,300-icon
+  Lucide collection. Consumers get the module and data through the layer.
+- **Weight.** Lucide ships stroke-width 2; `UiIcon` strips it so the layer's `--stroke-icon` (1.5) applies and
+  `bold` switches to `--stroke-icon-bold` (1.7). Strokes take `currentColor`, with round caps and joins; the icon
+  is `aria-hidden`.
+- **Own drawings.** Where Lucide has no equivalent — the reader's segment steps `leading0`–`leading3` and
+  `margins0`–`margins3` — `UiIcon` keeps the layer's own drawing on the same 24-unit grid.
+- **App overrides still work.** An app's `ui.icons` SVG markup (24-unit grid) replaces the drawing for that name,
+  Lucide or own; a name left out keeps the layer's drawing. See `app/app.config.ts`.
+- **Adding an icon.** Add the name to `IconName` in `app/components/ui/Icon.vue`, map it to a Lucide id in
+  `app/utils/icons.ts` (the client bundle list is derived from that map; the unit test checks the id exists in
+  `@iconify-json/lucide`), and add it to the story's `NAMES`. For a shape Lucide cannot draw, keep the drawing
+  in `Icon.vue` and list the name in `ownIconNames` instead.
+
 ## Rules
 
 - **Portable by default.** A component that could ever be generic has no app state (no stores, Pinia,
@@ -99,9 +122,10 @@ layer's components.
   tokens, and one component per file with its own props and emits types. A component that follows this moves
   here by copying the file.
 - **Library first.** Before writing a utility or a widget's logic, look for a maintained library that fits the
-  dependency cap. Peer dependencies `nuxt`, `vue`, `vue-router`; one runtime dependency, `thumbhash`. A headless
-  library is allowed only inside one widget, behind the same `Ui*` API, and recorded here as an exception
-  (**none today**). Focus in modal layers is done without a library (`utils/focusWrap.ts`), and a layer that keeps
+  dependency cap. Peer dependencies `nuxt`, `vue`, `vue-router`; runtime dependencies `thumbhash` and the icon
+  stack (`@nuxt/icon` plus the Lucide data in `@iconify-json/lucide`, wired through this layer's
+  `nuxt.config.ts`). A headless library is allowed only inside one widget, behind the same `Ui*` API, and
+  recorded here as an exception (**none today**). Focus in modal layers is done without a library (`utils/focusWrap.ts`), and a layer that keeps
   focus never fights a focus trap it does not own, such as an app's Reka UI sheet under it (`utils/layerFocus.ts`).
 - **Accessibility.** WCAG 2.2 AA and the WAI-ARIA Authoring Practices pattern for each widget: roles, accessible
   names, keyboard support, focus management, `prefers-reduced-motion`, 44×44 px targets.
