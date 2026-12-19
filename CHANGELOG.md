@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/fabkho/ui/compare/v0.13.3...v0.14.0) (2026-12-19)
+
+
+### Features
+
+* **icons:** draw the set with Lucide through @nuxt/icon ([ad1d3ce](https://github.com/fabkho/ui/commit/ad1d3cecdc4d5a85e1667d7f1761bd2550980c86))
+
 ## [0.13.3](https://github.com/fabkho/ui/compare/v0.13.2...v0.13.3) (2026-12-17)
 
 
