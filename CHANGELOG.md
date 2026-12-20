@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.2](https://github.com/fabkho/ui/compare/v0.15.1...v0.15.2) (2026-12-20)
+
+
+### Fixes
+
+* **composer:** touch-scroll the field's own long text in the chat dock ([#66](https://github.com/fabkho/ui/issues/66)) ([d0430c0](https://github.com/fabkho/ui/commit/d0430c049ea00e9ec8715649a9d51ef23809349b))
+
 ## [0.15.1](https://github.com/fabkho/ui/compare/v0.15.0...v0.15.1) (2026-12-20)
 
 
