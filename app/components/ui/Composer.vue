@@ -523,8 +523,13 @@ function grow() {
   el.style.height = 'auto'
   const wanted = el.scrollHeight + Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth)
   el.style.height = `${Math.min(wanted, max)}px`
-  el.style.overflowY = wanted > max ? 'auto' : 'hidden'
-
+  const scrolls = wanted > max
+  el.style.overflowY = scrolls ? 'auto' : 'hidden'
+  // Only a field that scrolls its own text takes the vertical pan (and keeps it there with
+  // overscroll-behavior); a short field is chrome and takes none, so a drag on it never pans the
+  // page behind the keyboard. Never put `none` on an ancestor (the ChatThread dock): WebKit caps
+  // a scroller's touch-action with an ancestor's none and blocks dragging the text.
+  el.style.touchAction = scrolls ? 'pan-y' : 'none'
 }
 
 watch(text, () => nextTick(grow))
@@ -755,6 +760,10 @@ defineExpose({ focus: () => field.value?.focus(), blur })
     </div>
 
     <form class="capsule glass edge relative flex items-end gap-xs pl-md shadow-palette" :data-tone="splitOn ? tone : undefined" :data-keyboard="keyboardUp || undefined" :data-testid="`${testid}.composer`" @submit.prevent="submit">
+      <!-- Behind the capsule's contents: the glass rim and gaps take no pan (a drag on them must not
+           pan the page behind the keyboard), while the field over it keeps its own touch-action (a
+           `touch-action: none` on the capsule would cap the field's on WebKit and block its text). -->
+      <div class="chrome-catcher" aria-hidden="true" />
       <input
         v-if="photoAccept"
         ref="picker"
@@ -789,7 +798,7 @@ defineExpose({ focus: () => field.value?.focus(), blur })
       <!-- Recording. Held: the timer with its dot, the live bars, "Slide to cancel". Locked, or by a tap: ✕, the live bars, the timer, send. -->
       <div
         v-if="recording"
-        class="flex min-w-0 flex-1 items-center gap-sm"
+        class="rec-panel flex min-w-0 flex-1 items-center gap-sm"
         :class="holding ? 'hold-row' : ''"
         role="group"
         :aria-label="chat.voice.recording"
@@ -956,6 +965,8 @@ defineExpose({ focus: () => field.value?.focus(), blur })
 .actions {
   display: grid;
   grid-template-rows: 1fr;
+  /* Non-scrolling chrome: no pan (a drag on the chips must not pan the page behind the keyboard). */
+  touch-action: none;
   padding-bottom: var(--spacing-sm);
   transition:
     grid-template-rows var(--duration-standard) var(--ease-standard),
@@ -978,6 +989,7 @@ defineExpose({ focus: () => field.value?.focus(), blur })
   overflow: visible;
 }
 .status {
+  touch-action: none;
   padding-bottom: var(--spacing-sm);
 }
 
@@ -985,6 +997,7 @@ defineExpose({ focus: () => field.value?.focus(), blur })
    one step narrower than it, so it reads as belonging to the field under it. */
 .quote {
   display: flex;
+  touch-action: none;
   min-height: var(--size-touch);
   align-items: center;
   gap: var(--spacing-sm);
@@ -1031,6 +1044,34 @@ defineExpose({ focus: () => field.value?.focus(), blur })
   padding-bottom: var(--composer-inset);
   border-radius: calc(var(--size-composer) / 2);
   background-color: var(--color-glass);
+}
+/* The rim and gaps around the field take no pan; the field and controls stand over the catcher
+   with their own touch-action (see the template's `.chrome-catcher`). */
+.chrome-catcher {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  touch-action: none;
+}
+.capsule > .field,
+.capsule > .split,
+.capsule > .rec-panel,
+.capsule > .trash,
+.capsule .mic,
+.capsule button {
+  /* Flex items and buttons take a z-index without `position: relative`: leaving the field's
+     position alone keeps `.field-away` (absolute, for a recording) absolute. */
+  z-index: 1;
+}
+
+/* The controls take no pan themselves; the send-as menu items stay out of it (their `.pop`
+   scrolls, and an ancestor's none would cap it on WebKit). */
+.capsule .mic,
+.capsule > .rec-panel,
+.capsule > .trash,
+.capsule button:not(.menu-item) {
+  touch-action: none;
 }
 
 /* The note and the recording line: the chips' glass pill (UiComposerChip), 34 drawn. */
@@ -1164,6 +1205,11 @@ defineExpose({ focus: () => field.value?.focus(), blur })
 .field {
   padding-block: calc((var(--size-button-md) - var(--text-body--line-height)) / 2);
   line-height: var(--text-body--line-height);
+  /* A short field is chrome and takes no pan. `grow()` switches an overflowing field to `pan-y`
+     inline so a touch drag scrolls its own text (and only its own: overscroll stays here). */
+  touch-action: none;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* The field while a voice message is recorded (and while the trash flashes after a thrown-away one): out of the layout,
@@ -1294,6 +1340,7 @@ defineExpose({ focus: () => field.value?.focus(), blur })
   max-height: 70dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: var(--spacing-xs);
   border-radius: var(--radius-lg);
   background-color: var(--color-surface-raised);
