@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/fabkho/ui/compare/v0.14.0...v0.15.0) (2026-12-20)
+
+
+### Features
+
+* **composer:** add composer rail and anchored GIF palette ([#62](https://github.com/fabkho/ui/issues/62)) ([a0d146f](https://github.com/fabkho/ui/commit/a0d146f46bda797b797d2e8417d2cfd3f3865333))
+
 ## [0.14.0](https://github.com/fabkho/ui/compare/v0.13.3...v0.14.0) (2026-12-19)
 
 
