@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/fabkho/ui/compare/v0.15.0...v0.15.1) (2026-12-20)
+
+
+### Fixes
+
+* **composer-rail:** icon-only photo chip and rail tool styles for slotted chips ([#64](https://github.com/fabkho/ui/issues/64)) ([2a20468](https://github.com/fabkho/ui/commit/2a204687e754ec34497af19a2844cee8d6ed8799))
+
 ## [0.15.0](https://github.com/fabkho/ui/compare/v0.14.0...v0.15.0) (2026-12-20)
 
 
