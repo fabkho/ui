@@ -25,8 +25,11 @@ import { fillWords } from '../../utils/chat/words'
 // home indicator's room. Only the keyboard moves the screen, never a scroll: the thread is the one thing
 // that scrolls, the window is held still (`pin`: iOS would pan it to the composer, or with a drag on the
 // chrome, and a screen following that pan trails behind it), and the chrome that does not scroll takes no
-// pan gestures (`touch-action`). iOS 26's form accessory bar is counted as keyboard and draws a snapshot of
-// the page under it: the screen's colour goes on under its bottom edge, so it shows calm paper.
+// pan gestures itself (`touch-action: none` on those pieces only — never on an ancestor of the composer's
+// scrolling field: WebKit caps a child scroller's touch-action with an ancestor's `none`, and a swipe in
+// a long message dragged the caret instead of scrolling its text). iOS 26's form accessory bar is counted
+// as keyboard and draws a snapshot of the page under it: the screen's colour goes on under its bottom
+// edge, so it shows calm paper.
 //
 // Dragging or wheeling the thread closes the keyboard, as in iMessage (the field in the dock gives up the
 // focus; while a recording runs there is no field, so nothing closes under the thumb), and closes an open
@@ -765,12 +768,15 @@ defineExpose({
   right: calc(var(--safe-area-right) + var(--spacing-ms));
   left: calc(var(--safe-area-left) + var(--spacing-ms));
   z-index: 30;
-  /* As the top bar. The field still scrolls its own text past five lines (a
-     scroller inside takes its pan; measured in the iOS Simulator). */
-  touch-action: none;
+  /* No `touch-action: none` here. It is an ancestor of the composer's field, and on WebKit an
+     ancestor's `none` caps the child scroller's touch-action: swiping in a message taller than
+     five lines dragged the caret/selection instead of scrolling the field's text (live bug).
+     The non-scrolling dock chrome takes no pan on its own (Composer: actions, quote, capsule
+     rim and buttons; here: the notices), and the field takes `pan-y` only while it scrolls. */
 }
 .dockError {
   margin: 0 0 var(--spacing-sm);
+  touch-action: none;
   text-align: center;
   font-size: var(--text-caption);
   line-height: var(--text-caption--line-height);
@@ -779,6 +785,7 @@ defineExpose({
 .notice {
   margin: 0;
   padding: var(--spacing-ms) var(--spacing-md);
+  touch-action: none;
   border-radius: var(--radius-xl);
   text-align: center;
   font-size: var(--text-caption);

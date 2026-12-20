@@ -3,6 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import UiComposer from './Composer.vue'
 import UiComposerChip from './ComposerChip.vue'
 import { fakeKeyboard, fakeMicrophone, resetKeyboard } from '../../../.storybook/chat-fixtures'
+import { LONG_MESSAGE, swipeTouch, touchAvailable } from '../../../.storybook/touch'
 import { fitsTheScreen, largeText } from '../../../.storybook/large-text'
 import type { SendOption } from '../../utils/chat/sendAs'
 
@@ -168,6 +169,42 @@ export const AnsweringLong: Story = {
 
 /** `compact`, a comment bar: the same capsule with the field and send, send always drawn, no microphone. */
 export const Compact: Story = { args: { compact: true, gifs: false, photoAccept: undefined, placeholder: 'Add a comment', label: 'Comment' } }
+
+/**
+ * `compact` with a long message: the field scrolls its own text by touch (the same `pan-y` as the
+ * floating composer), no ancestor takes none, the capsule's rim and buttons still take no pan, and the
+ * non-scrolling chrome of the compact bar (note pill) keeps its no-pan.
+ */
+export const CompactTouchScroll: Story = {
+  args: {
+    compact: true,
+    gifs: false,
+    photoAccept: undefined,
+    placeholder: 'Add a comment',
+    label: 'Comment',
+    note: 'Replying to Sam',
+    noteLabel: 'Cancel reply',
+    modelValue: LONG_MESSAGE,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = (await canvas.findByRole('textbox')) as HTMLTextAreaElement
+    await waitFor(() => expect(field.style.overflowY).toBe('auto'))
+    expect(field.scrollHeight).toBeGreaterThan(field.clientHeight)
+    expect(getComputedStyle(field).touchAction).toBe('pan-y')
+    expect(getComputedStyle(canvas.getByTestId('chat.actions')).touchAction).toBe('none')
+    expect(getComputedStyle(canvas.getByTestId('chat.send')).touchAction).toBe('none')
+    for (let el = field.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+      expect(getComputedStyle(el).touchAction).not.toBe('none')
+    }
+    field.scrollTop = 0
+    field.blur()
+    if (touchAvailable()) {
+      await swipeTouch(field, field.getBoundingClientRect().height - 8, 8)
+      await waitFor(() => expect(field.scrollTop).toBeGreaterThan(0))
+    }
+  },
+}
 
 /** Compact with a GIF chip. */
 export const CompactWithGif: Story = { args: { compact: true, photoAccept: undefined, placeholder: 'Add a comment', label: 'Comment' } }

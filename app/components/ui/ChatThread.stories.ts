@@ -9,6 +9,7 @@ import UiSkeleton from './Skeleton.vue'
 import { fitsTheScreen, largeText } from '../../../.storybook/large-text'
 import { ago, EMOJIS, message, photoMessage, picture, quote, voiceMessage } from '../../../.storybook/chat-fixtures'
 import type { BubbleMessage, BubbleQuote } from '../../utils/chat/message'
+import { LONG_MESSAGE, swipeTouch, touchAvailable, typeText } from '../../../.storybook/touch'
 
 /** What the app's message adds to the base's: a quote, a sender (groups). */
 type Item = BubbleMessage & { quote?: BubbleQuote | null; sender?: string | null }
@@ -328,6 +329,80 @@ export const WithBanner: Story = {
 
 /** The banner in the night theme. */
 export const WithBannerNight: Story = { ...WithBanner, globals: { theme: 'night', viewport: { value: 'iphone', isRotated: false } } }
+
+/**
+ * A message long enough to scroll its own text: a touch drag in the field scrolls the text (and only the
+ * field: no ancestor takes `none`, which on WebKit caps the field's `pan-y`), the caret stays put, the
+ * short field still grows to five lines, the thread still scrolls itself, send still works, and the
+ * non-scrolling chrome (chips, top bar, capsule rim, buttons) still takes no pan.
+ */
+export const LongComposerTouchScroll: Story = {
+  args: { items: conversation() },
+  globals: { viewport: { value: 'iphone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = (await canvas.findByTestId('chat.input')) as HTMLTextAreaElement
+    expect(getComputedStyle(canvas.getByTestId('chat.record')).touchAction).toBe('none')
+    const oneLine = await (async () => {
+      typeText(field, 'One line.')
+      await waitFor(() => expect(field.style.overflowY).toBe('hidden'))
+      return field.getBoundingClientRect().height
+    })()
+    expect(getComputedStyle(field).touchAction).toBe('none')
+
+    typeText(field, Array.from({ length: 5 }, (_, i) => `Line ${i + 1}`).join('\n'))
+    await waitFor(() => expect(field.scrollHeight).toBeLessThanOrEqual(field.clientHeight))
+    expect(field.getBoundingClientRect().height).toBeGreaterThan(oneLine)
+    expect(field.style.overflowY).toBe('hidden')
+    expect(getComputedStyle(field).touchAction).toBe('none')
+
+    typeText(field, LONG_MESSAGE)
+    await waitFor(() => expect(field.style.overflowY).toBe('auto'))
+    expect(field.scrollHeight).toBeGreaterThan(field.clientHeight)
+    expect(getComputedStyle(field).touchAction).toBe('pan-y')
+
+    // No ancestor of the field takes no pan: WebKit caps a child scroller's touch-action with an
+    // ancestor's `none` (the composer dock used to, and a swipe dragged the caret instead).
+    for (let el = field.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+      expect(getComputedStyle(el).touchAction).not.toBe('none')
+    }
+    // The non-scrolling chrome keeps its own no-pan, and the thread keeps its swipe-to-reply pan.
+    expect(getComputedStyle(canvas.getByTestId('chat.head')).touchAction).toBe('none')
+    expect(getComputedStyle(canvas.getByTestId('chat.actions')).touchAction).toBe('none')
+    expect(getComputedStyle(field.form!.querySelector('.chrome-catcher')!).touchAction).toBe('none')
+    expect(getComputedStyle(canvas.getByTestId('chat.list')).touchAction).toBe('manipulation')
+
+    field.scrollTop = 0
+    field.blur()
+    const selection = field.selectionStart
+    if (touchAvailable()) {
+      await swipeTouch(field, field.getBoundingClientRect().height - 8, 8)
+      await waitFor(() => expect(field.scrollTop).toBeGreaterThan(0))
+      expect(field.selectionStart).toBe(selection)
+      const scrolled = field.scrollTop
+      await swipeTouch(field, 8, field.getBoundingClientRect().height - 8)
+      await waitFor(() => expect(field.scrollTop).toBeLessThan(scrolled))
+      expect(field.selectionStart).toBe(selection)
+    }
+
+    // The thread still scrolls by touch (from its foot, a downward drag goes back up).
+    const list = canvas.getByTestId('chat.list')
+    await waitFor(() => expect(list.scrollTop).toBeGreaterThan(0))
+    const from = list.scrollTop
+    if (touchAvailable()) {
+      const height = list.getBoundingClientRect().height
+      await swipeTouch(list, height * 0.35, height * 0.65)
+      await waitFor(() => expect(list.scrollTop).toBeLessThan(from))
+    }
+
+    // Send still works after a long message (the capsule's rim does not swallow the button).
+    typeText(field, 'Ready on Friday.')
+    await waitFor(() => expect(canvas.getByTestId('chat.send')).toBeVisible())
+    expect(getComputedStyle(canvas.getByTestId('chat.send')).touchAction).toBe('none')
+    await userEvent.click(canvas.getByTestId('chat.send'))
+    await waitFor(() => expect(field.value).toBe(''))
+  },
+}
 
 /** There are earlier messages: a line at the top loads them as the thread is scrolled up there. */
 export const LoadingEarlierMessages: Story = { args: { items: conversation().slice(4), hasMore: true, olderStatus: 'loading' } }
