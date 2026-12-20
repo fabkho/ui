@@ -14,7 +14,10 @@ import { useUiText } from '../../composables/useUiText'
 // every sibling a chip's coming or going shifts. Every chip needs a stable `key`; the rail's own
 // height never animates. Reduce Motion resolves every transition at once through the shared rule.
 //
-// Words: `ui.text.composerRail` defaults, overridden per prop (`label`, `photoText`, `photoLabel`,
+// Photo is icon-only (the picture glyph of BetterReads' rail, its `photoLabel` the accessible name);
+// `photoText` stays accepted for API compatibility and is no longer rendered.
+//
+// Words: `ui.text.composerRail` defaults, overridden per prop (`label`, `photoLabel`,
 // `gifText`, `gifLabel`, `spoilerText`, `spoilerLabel`). `testid` defaults to `chat`, giving
 // `<testid>.rail`, `.rail.photo`, `.rail.gif`, `.rail.spoiler` and `.rail.status`.
 const props = withDefaults(
@@ -33,7 +36,7 @@ const props = withDefaults(
     gifDisabled?: boolean
     /** Disable the Spoiler chip. Default: `false`. */
     spoilerDisabled?: boolean
-    /** The Photo chip's visible words. Default: `ui.text.composerRail.photo`. */
+    /** Kept for compatibility; the Photo chip is icon-only and no longer renders visible words. Default: `undefined`. */
     photoText?: string
     /** The Photo chip's accessible name. Default: `ui.text.composerRail.photoLabel`. */
     photoLabel?: string
@@ -92,7 +95,6 @@ const uiText = useUiText()
 const words = computed(() => uiText.value.composerRail)
 const text = computed(() => ({
   label: props.label ?? words.value.label,
-  photo: props.photoText ?? words.value.photo,
   photoLabel: props.photoLabel ?? words.value.photoLabel,
   gif: props.gifText ?? words.value.gif,
   gifLabel: props.gifLabel ?? words.value.gifLabel,
@@ -163,13 +165,19 @@ watch([() => props.gifOpen, () => props.showPhoto, () => props.showGif, () => pr
           v-if="showPhoto"
           key="tool-photo"
           class="tool photo"
-          icon="camera"
           :label="text.photoLabel"
           :disabled="photoDisabled"
           :data-testid="`${testid}.rail.photo`"
           @click="emit('photo')"
         >
-          {{ text.photo }}
+          <!-- Icon-only: BetterReads' rail picture glyph, the same one its NotesComposerRail draws. -->
+          <template #icon>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="9" cy="9" r="2" />
+              <path d="m4 20 9-9a2 2 0 0 1 3 0l5 5" />
+            </svg>
+          </template>
         </UiComposerChip>
         <UiComposerChip
           v-if="showGif"
@@ -234,7 +242,9 @@ watch([() => props.gifOpen, () => props.showPhoto, () => props.showGif, () => pr
 .rail.is-overflowing {
   mask-image: linear-gradient(90deg, #000 0 calc(100% - 26px), transparent);
 }
-.rail-row .tool {
+/* `:deep` reaches `.tool` chips passed in from the parent through the `lead`/`tools` slots: their nodes
+   carry the app's scope id, not this component's, so a plain scoped `.rail-row .tool` misses them. */
+.rail-row :deep(.tool) {
   flex: none;
   min-width: var(--size-touch);
   justify-content: center;
@@ -252,13 +262,13 @@ watch([() => props.gifOpen, () => props.showPhoto, () => props.showGif, () => pr
   vertical-align: middle;
   letter-spacing: 0.04em;
 }
-.rail-row .tool[aria-expanded='true'],
-.rail-row .tool[aria-pressed='true'] {
+.rail-row :deep(.tool[aria-expanded='true']),
+.rail-row :deep(.tool[aria-pressed='true']) {
   color: var(--color-accent-ink);
   background-color: var(--color-accent-soft);
   box-shadow: inset 0 0 0 var(--stroke-hairline) var(--color-accent);
 }
-.rail-row .tool[aria-expanded='true'] {
+.rail-row :deep(.tool[aria-expanded='true']) {
   box-shadow: inset 0 0 0 var(--stroke-hairline) color-mix(in srgb, var(--color-accent) 46%, transparent);
 }
 </style>
