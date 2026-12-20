@@ -66,4 +66,25 @@ describe('the composer rail', () => {
     const { lucideIcons } = await import('../app/utils/icons')
     expect(lucideIcons.trendingUp).toBe('trending-up')
   })
+
+  it('renders the Photo chip icon-only with the picture glyph and no visible words', () => {
+    expect(RAIL).not.toContain('{{ text.photo }}')
+    expect(RAIL).not.toContain('icon="camera"')
+    expect(RAIL).toContain('<template #icon>')
+    expect(RAIL).toContain('width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"')
+    expect(RAIL).toContain('<rect x="3" y="3" width="18" height="18" rx="3" />')
+    expect(RAIL).toContain('<circle cx="9" cy="9" r="2" />')
+    expect(RAIL).toContain('<path d="m4 20 9-9a2 2 0 0 1 3 0l5 5" />')
+    // `photoText` stays accepted (no breaking TS API) but is no longer rendered or read for the chip's text.
+    expect(RAIL).toContain('photoText?: string')
+    expect(RAIL).not.toContain('props.photoText')
+    // The picture-only chip has one icon child: no gap between icon and words to leave.
+    expect(RAIL).toContain('.rail-row .photo {\n  gap: 0;\n}')
+  })
+
+  it('applies the rail tool chip styles to slotted .tool chips and leaves other slotted chips alone', () => {
+    expect(RAIL).toContain('.rail-row :deep(.tool) {')
+    expect(RAIL).toContain(".rail-row :deep(.tool[aria-expanded='true'])")
+    expect(RAIL).toContain(".rail-row :deep(.tool[aria-pressed='true'])")
+  })
 })

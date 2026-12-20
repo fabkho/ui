@@ -40,7 +40,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The composer rail: one fixed 34 px row above the capsule, with the app\'s reference or label chips leading (`lead` slot), the Photo, GIF and Spoiler chips following, and app chips after them (`tools` slot). It scrolls sideways with a trailing fade when the chips exceed the row, and enter/leave/move chips animate through one TransitionGroup.',
+          'The composer rail: one fixed 34 px row above the capsule, with the app\'s reference or label chips leading (`lead` slot), the Photo (icon-only picture glyph, named by `photoLabel`), GIF and Spoiler chips following, and app chips after them (`tools` slot). A slotted `<UiComposerChip class="tool">` gets the same rail chip fill, hairline ring, 44 px target, centered medium words and active states as the built-in tools; other slotted chips are left alone. It scrolls sideways with a trailing fade when the chips exceed the row, and enter/leave/move chips animate through one TransitionGroup.',
       },
     },
   },
@@ -60,6 +60,9 @@ export const Default: Story = {
     const gif = canvas.getByTestId('chat.rail.gif')
     const spoiler = canvas.getByTestId('chat.rail.spoiler')
     await expect(photo).toHaveAccessibleName('Add a photo')
+    // Icon-only: the picture glyph, no visible words.
+    await expect(photo.querySelector('svg')).not.toBeNull()
+    await expect(photo).toHaveTextContent('')
     await expect(gif).toHaveAccessibleName('Find and send a GIF')
     await expect(gif).toHaveAttribute('aria-haspopup', 'dialog')
     await expect(gif).toHaveAttribute('aria-expanded', 'false')
@@ -234,13 +237,50 @@ export const WithoutPhoto: Story = {
 
 /** The app may rename the tools and the group (or set `ui.text.composerRail`). */
 export const CustomWords: Story = {
+  // `photoText` is still accepted (no breaking API) but the Photo chip is icon-only and renders no words.
   args: { photoText: 'Picture', photoLabel: 'Take a picture', gifText: 'Animated', gifLabel: 'Find an animated GIF', spoilerText: 'Hide', spoilerLabel: 'Hide this note', label: 'Note tools' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByTestId('chat.rail')).toHaveAccessibleName('Note tools')
     await expect(canvas.getByTestId('chat.rail.photo')).toHaveAccessibleName('Take a picture')
-    await expect(canvas.getByTestId('chat.rail.photo')).toHaveTextContent('Picture')
+    await expect(canvas.getByTestId('chat.rail.photo')).toHaveTextContent('')
     await expect(canvas.getByTestId('chat.rail.gif')).toHaveAccessibleName('Find an animated GIF')
+  },
+}
+
+/** A slotted `<UiComposerChip class="tool">` gets the rail's tool chip look; one without `.tool` stays a plain chip. */
+export const SlottedTools: Story = {
+  render: args => ({
+    components: { UiComposerRail, UiComposer, UiComposerChip },
+    setup: () => ({ args, spoiler: ref(false), text: ref('') }),
+    template: `
+      <div class="w-[min(100vw-2rem,420px)] rounded-md bg-linear-to-br from-accent-soft to-surface-raised px-md pt-lg pb-md">
+        <UiComposerRail v-bind="args" v-model:spoiler="spoiler">
+          <template #lead>
+            <UiComposerChip key="share" class="tool" data-testid="shareTool">Share number</UiComposerChip>
+            <UiComposerChip key="plain" data-testid="plainChip">S. 12</UiComposerChip>
+          </template>
+        </UiComposerRail>
+        <UiComposer v-model="text" :gifs="false" :photo-accept="undefined" :voice-max-ms="undefined" testid="storyComposer" />
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const builtin = getComputedStyle(canvas.getByTestId('chat.rail.gif'))
+    const tool = getComputedStyle(canvas.getByTestId('shareTool'))
+    const plain = getComputedStyle(canvas.getByTestId('plainChip'))
+    // Same fill, hairline ring, 44 px floor, centered words and medium weight as the built-in GIF chip.
+    await expect(tool.backgroundColor).toBe(builtin.backgroundColor)
+    await expect(tool.boxShadow).toBe(builtin.boxShadow)
+    await expect(tool.minWidth).toBe(builtin.minWidth)
+    await expect(tool.justifyContent).toBe('center')
+    await expect(tool.fontWeight).toBe(builtin.fontWeight)
+    await expect(tool.transitionProperty).toContain('background-color')
+    await expect(tool.transitionProperty).toContain('transform')
+    // The plain slotted chip keeps the base glass chip: no rail fill/ring and no rail background transition.
+    await expect(plain.backgroundColor).not.toBe(builtin.backgroundColor)
+    await expect(plain.boxShadow).not.toBe(builtin.boxShadow)
+    await expect(plain.transitionProperty).not.toContain('background-color')
   },
 }
 
