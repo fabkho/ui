@@ -17,11 +17,14 @@ const props = withDefaults(
     icon?: IconName
     /** Sets the words in the mono label type (the "GIF" mark). Default: `false`. */
     mono?: boolean
+    /** Disabled, and drawn at half opacity. Default: `false`. */
+    disabled?: boolean
   }>(),
   {
     label: undefined,
     icon: undefined,
     mono: false,
+    disabled: false,
   },
 )
 
@@ -37,7 +40,7 @@ if (import.meta.dev) {
 </script>
 
 <template>
-  <button type="button" class="chip glass edge" :aria-label="label">
+  <button type="button" class="chip glass edge" :aria-label="label" :disabled="disabled">
     <slot name="icon">
       <UiIcon v-if="icon" :name="icon" :size="16" />
     </slot>
@@ -69,9 +72,12 @@ if (import.meta.dev) {
   inset: calc((34px - var(--size-touch)) / 2) min(0px, calc((100% - var(--size-touch)) / 2));
   content: '';
 }
-.chip:active {
+.chip:active:not(:disabled) {
   color: var(--color-ink);
   transform: scale(0.97);
+}
+.chip:disabled {
+  opacity: 0.5;
 }
 .chip:focus-visible {
   outline: var(--stroke-focus) solid var(--color-accent);

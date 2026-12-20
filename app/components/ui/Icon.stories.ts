@@ -8,7 +8,7 @@ const NAMES: IconName[] = [
   'mail', 'repeat', 'slash', 'stack', 'globe', 'pencil', 'flag', 'arrow', 'sun', 'moon', 'signOut', 'trash', 'offline', 'sync',
   'import', 'camera', 'torch', 'ebook', 'read', 'contents', 'translate', 'define', 'copy', 'leading0', 'leading1', 'leading2',
   'leading3', 'margins0', 'margins1', 'margins2', 'margins3', 'map', 'people', 'chat', 'orga', 'person', 'gear', 'send', 'eyeOff',
-  'bell', 'heart', 'eye', 'download', 'doc', 'book', 'shield', 'star', 'cake', 'ticket', 'history', 'userPlus', 'quote', 'drop',
+  'bell', 'heart', 'eye', 'download', 'doc', 'book', 'trendingUp', 'shield', 'star', 'cake', 'ticket', 'history', 'userPlus', 'quote', 'drop',
   'share', 'clock', 'ban', 'unlock', 'checkCircle', 'calendarOff', 'external', 'mic', 'play', 'pause', 'paw', 'link', 'feed', 'pin',
   'poll', 'reply', 'bookmark', 'bookmarkPlus', 'hardcover', 'paperback', 'tablet', 'audiobook',
 ]

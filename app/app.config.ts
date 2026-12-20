@@ -38,6 +38,16 @@ export default defineAppConfig({
       /** UiClampText: the button that opens a cut text in place, and the one that folds it again. */
       more: 'More',
       less: 'Less',
+      /** UiComposerRail: the row above the composer capsule (its name and the standard tool chips' words and names). */
+      composerRail: {
+        label: 'Composer tools',
+        photo: 'Photo',
+        photoLabel: 'Add a photo',
+        gif: 'GIF',
+        gifLabel: 'Find and send a GIF',
+        spoiler: 'Spoiler',
+        spoilerLabel: 'Mark this as a spoiler',
+      },
       /**
        * The chat's words (`utils/chat/*` and the chat components: UiChatThread, UiBubble, UiQuote,
        * UiReactionBar, UiComposer, UiVoiceBubble, UiGifPicker). Each app fills them from its own copy
@@ -204,7 +214,7 @@ export default defineAppConfig({
             position: '{now} of {total}',
           },
         },
-        /** The GIF picker (a sheet). The provider's own words (placeholder, attribution, topics) are props. */
+        /** The GIF pickers (the sheet UiGifPicker and the anchored palette UiGifPalette). The provider's own words (placeholder, attribution, topics) are props. */
         gifPicker: {
           title: 'Send a GIF',
           search: 'Search GIFs',
@@ -213,6 +223,10 @@ export default defineAppConfig({
           none: 'No GIF for “{q}”.',
           more: 'Load more',
           loading: 'Loading GIFs',
+          /** The line under the palette's results. */
+          hint: 'Tap a GIF to send',
+          /** The palette's close button. */
+          close: 'Close',
           /** A GIF in the grid, by its place (`{n}`), or by its title when the provider gives one (`{title}`). */
           pick: 'Send GIF {n}',
           pickTitled: 'Send GIF: {title}',

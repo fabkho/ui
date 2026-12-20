@@ -45,6 +45,8 @@ export const OWN_VARIABLES = [
   '--chat-dock',
   '--chat-banner',
   '--composer-inset',
+  '--palette-dock',
+  '--palette-room',
   '--voice-inset',
   '--voice-corner',
   '--voice-corner-tail',

@@ -61,6 +61,7 @@ export type IconName =
   | 'download'
   | 'doc'
   | 'book'
+  | 'trendingUp'
   | 'shield'
   | 'star'
   | 'cake'
