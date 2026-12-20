@@ -405,6 +405,29 @@
   }
 }
 
+/* The composer rail's chip transitions (components/ui/ComposerRail.vue): outside the component's scoped
+   style so app chips passed into its `lead`/`tools` slots receive the same enter/leave/FLIP move classes.
+   Arrive slow (`standard`), leave fast (`exit`), `standard` ease, and the row's 34 px height never animates. */
+.composer-rail-row .rail-chip-enter-active {
+  transition:
+    opacity var(--duration-standard) var(--ease-standard),
+    transform var(--duration-standard) var(--ease-standard);
+}
+.composer-rail-row .rail-chip-leave-active {
+  position: absolute;
+  transition:
+    opacity var(--duration-exit) var(--ease-exit),
+    transform var(--duration-exit) var(--ease-exit);
+}
+.composer-rail-row .rail-chip-enter-from,
+.composer-rail-row .rail-chip-leave-to {
+  opacity: 0;
+  transform: translateY(2px) scale(0.96);
+}
+.composer-rail-row .rail-chip-move {
+  transition: transform var(--duration-standard) var(--ease-standard);
+}
+
 /* Pushed pages fading and rising in, sinking out (an app's view transitions use them). */
 @keyframes page-fade-in {
   from {

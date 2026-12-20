@@ -56,6 +56,7 @@ export const lucideIcons = {
   download: 'download',
   doc: 'file-text',
   book: 'book',
+  trendingUp: 'trending-up',
   shield: 'shield',
   star: 'star',
   cake: 'cake',
