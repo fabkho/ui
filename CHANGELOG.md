@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/fabkho/ui/compare/v0.15.2...v0.16.0) (2026-12-28)
+
+
+### Features
+
+* add shared UiChoiceTiles component ([#68](https://github.com/fabkho/ui/issues/68)) ([dc16fbd](https://github.com/fabkho/ui/commit/dc16fbd40f90f06473d22486004fe2244ef1a043))
+
 ## [0.15.2](https://github.com/fabkho/ui/compare/v0.15.1...v0.15.2) (2026-12-20)
 
 
