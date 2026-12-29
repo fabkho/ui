@@ -1,4 +1,5 @@
-import type { Ref } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref, toValue, watch } from 'vue'
 import { wrapTab } from '../utils/focusWrap'
 import { useBackDismiss } from './useBackDismiss'
 
@@ -20,22 +21,38 @@ import { useBackDismiss } from './useBackDismiss'
  * "everything else" is every other child of `<body>` (`#__nuxt` included).
  *
  * The system Back closes the top-most layer instead of leaving the page, and
- * a change of page closes them all (`close`, useBackDismiss.ts).
+ * a change of page closes them all (`close`, useBackDismiss.ts). An optional
+ * `layerHref` (a router-resolved internal path) displays the layer's own
+ * address on its history entry while keeping the page below; absent/invalid
+ * keeps the legacy same-address entry. The logical history entry follows
+ * `open` (removed as soon as it turns false), while the DOM, inert, scroll
+ * lock and focus belong to the layer until its visual `afterLeave`.
  *
  * `useModalShown` tells the screens whether any layer is still on screen
  * (open, or on its way out), so they can hold a list change back until the
  * sheet that caused it has gone (`useSettled`). `useModalDepth` says how many:
  * for what stacks with every layer (a scrim over the status bar) rather than
- * once for all of them.
+ * once for all of them. `level` is this layer's 0-based stack slot while it is
+ * in the stack (for ordered stacking contexts); `isTop()` is the top-owner
+ * token for Escape and other top-only handlers (false while leaving).
  */
 type Layer = {
   /** The layer's own elements (its scrim and panel), direct children of `<body>`. */
   elements: () => (HTMLElement | null | undefined)[]
+  /** What takes focus when the layer opens again or has no live trigger. */
+  initialFocus: () => HTMLElement | null | undefined
   /** What had focus when it opened: it gets it back on close. */
   trigger: HTMLElement | null
+  /** Its own elements at enter/after nextTick, kept for trigger containment once removed from the DOM. */
+  shells: HTMLElement[]
+  /** `open` turned false: the logical entry is gone, the shell is leaving until afterLeave/unmount. */
+  closing: boolean
+  /** Enter finished its nextTick (the DOM exists or never will). */
+  entered: boolean
 }
-
 const stack: Layer[] = []
+/** Bumped on stack changes so `level` computeds in components update. */
+const stackRevision = ref(0)
 /** How many layers are on screen: open, or still leaving. */
 const shownLayers = ref(0)
 /** The elements this module made inert (it never undoes an `inert` it did not set). */
@@ -90,7 +107,24 @@ function apply() {
 }
 
 function contains(layer: Layer, node: Node | null) {
-  return Boolean(node) && layer.elements().some((el) => el?.contains(node))
+  if (!node) return false
+  return (
+    layer.shells.some((el) => el.contains(node)) ||
+    layer.elements().some((el) => Boolean(el) && el!.contains(node))
+  )
+}
+
+function shellsOf(layer: Layer) {
+  return layer.elements().filter((el): el is HTMLElement => Boolean(el))
+}
+
+/** Options of `useModalLayer`; `layerHref` is forwarded to `useBackDismiss` as a getter-safe address. */
+export type ModalLayerOptions = {
+  elements: () => (HTMLElement | null | undefined)[]
+  initialFocus: () => HTMLElement | null | undefined
+  close: () => void
+  /** Optional internal router path displayed while the layer is open (legacy same-address without it). */
+  layerHref?: MaybeRefOrGetter<string | undefined>
 }
 
 /**
@@ -100,21 +134,21 @@ function contains(layer: Layer, node: Node | null) {
  * keyboard in the opening tap; a sheet whose field waits for its rise names the
  * panel and moves focus itself later). `close` is how the layer closes itself: the system Back
  * and a change of page call it. Bind `afterLeave` to the panel's
- * `<Transition>`, so the layer counts as shown until it has left.
+ * `<Transition>`, so the layer counts as shown (and keeps its inert, scroll lock
+ * and focus trap) until it has left; `afterLeave` also releases the layer on an
+ * unmount mid-leave. `layerHref` is forwarded to `useBackDismiss` (a getter is
+ * safe for reactive edition/replacement changes).
  */
 export function useModalLayer(
-  open: Readonly<Ref<boolean>>,
+  open: MaybeRefOrGetter<boolean>,
   {
     elements,
     initialFocus,
     close,
-  }: {
-    elements: () => (HTMLElement | null | undefined)[]
-    initialFocus: () => HTMLElement | null | undefined
-    close: () => void
-  },
-) {
-  useBackDismiss(open, close)
+    layerHref,
+  }: ModalLayerOptions,
+): { afterLeave: () => void; level: ComputedRef<number>; isTop: () => boolean } {
+  useBackDismiss(open, close, { layerHref })
   let layer: Layer | null = null
   let shown = false
 
@@ -127,11 +161,29 @@ export function useModalLayer(
   async function enter() {
     if (layer) return
     const active = document.activeElement
-    layer = { elements, trigger: active instanceof HTMLElement && active !== document.body ? active : null }
-    stack.push(layer)
+    const next: Layer = {
+      elements,
+      initialFocus,
+      trigger: active instanceof HTMLElement && active !== document.body ? active : null,
+      shells: [],
+      closing: false,
+      entered: false,
+    }
+    layer = next
+    stack.push(next)
+    stackRevision.value++
+    next.shells = shellsOf(next)
     markShown(true)
     await nextTick()
-    if (layer !== stack.at(-1)) return
+    if (layer !== next) return
+    next.entered = true
+    if (!next.shells.length || !next.shells.some((el) => el.isConnected)) next.shells = shellsOf(next)
+    if (next.closing && !next.shells.length) {
+      release(false)
+      return
+    }
+    apply()
+    if (next.closing) return
     // Shut the rest first, then move focus. A focus trap the base does not own
     // (an app's vaul sheet, Reka UI's `FocusScope`) pulls focus back on a
     // `focusin` outside it; once the layers below are `inert` its pull finds
@@ -143,39 +195,121 @@ export function useModalLayer(
     // the rise (stage 1: focus is inside at once for the trap and VoiceOver;
     // stage 2, in UiSheet, moves it to the field once the sheet is in place,
     // utils/sheetFocus.ts).
-    apply()
     const target = initialFocus()
-    if (!contains(layer, document.activeElement)) target?.focus({ preventScroll: true })
+    if (!contains(next, document.activeElement)) target?.focus({ preventScroll: true })
   }
 
-  function leave() {
+  /** Logical reopen while the shell is still mounted (leave cancelled). */
+  function reopen() {
+    if (!layer) {
+      void enter()
+      return
+    }
+    if (!layer.closing) return
+    layer.closing = false
+    if (!layer.entered) return
+    if (!layer.shells.length || !layer.shells.some((el) => el.isConnected)) layer.shells = shellsOf(layer)
+    apply()
+    if (contains(layer, document.activeElement)) return
+    const target = initialFocus()
+    if (target && target !== document.body) target.focus({ preventScroll: true })
+  }
+
+  /** `open` became false: history ownership leaves at once (useBackDismiss), the shell stays until afterLeave. */
+  function markClosing() {
+    if (!layer) return
+    layer.closing = true
+    if (layer.entered && !layer.shells.length) release(false)
+  }
+
+  /**
+   * Visual release: removes the layer from the stack, lifts its inert/scroll
+   * lock (leaving the next top covered) and restores focus only to a connected
+   * trigger once the active layer below is exposed. Idempotent; also releases
+   * on unmount and leave-cancel.
+   */
+  function release(force: boolean) {
     const closing = layer
-    if (!closing) return
+    if (!closing) {
+      markShown(false)
+      return
+    }
+    if (!force && !closing.closing && toValue(open)) return
+    const active = typeof document === 'undefined' ? null : document.activeElement
+    const focusInside = !active || active === document.body || contains(closing, active)
+    const wasTop = stack.at(-1) === closing
+    const closingElements = containsShells(closing)
     layer = null
     const index = stack.indexOf(closing)
     if (index !== -1) stack.splice(index, 1)
+    stackRevision.value++
     // A layer opened from this one (Progress → Finish) gives focus back to
     // where this one came from, since its own trigger is leaving with it.
-    for (const other of stack) if (other.trigger && contains(closing, other.trigger)) other.trigger = closing.trigger
+    for (const other of stack) {
+      if (other.trigger && closingElements.some((el) => el.contains(other.trigger!))) other.trigger = closing.trigger
+    }
     apply()
-    const active = document.activeElement
-    const focusInside = !active || active === document.body || contains(closing, active)
-    if (focusInside && closing.trigger?.isConnected) closing.trigger.focus({ preventScroll: true })
+    if (focusInside && typeof document !== 'undefined') {
+      const newTop = stack.at(-1)
+      if (wasTop) {
+        // Wait until the layer below is active (not itself leaving) before moving focus into it.
+        if (!newTop || !newTop.closing) {
+          const fallback = newTop && !newTop.closing ? newTop.initialFocus() : null
+          const target =
+            closing.trigger?.isConnected
+              ? closing.trigger
+              : fallback && fallback.isConnected
+                ? fallback
+                : null
+          if (target && target !== document.body && target !== document.activeElement) target.focus({ preventScroll: true })
+        }
+      } else if (newTop && !newTop.closing) {
+        // The closing layer was under an active one and somehow held focus: hand it back to the top.
+        const target = newTop.initialFocus()
+        if (target && target !== document.body && target !== document.activeElement) target.focus({ preventScroll: true })
+      }
+    }
+    markShown(false)
   }
 
-  watch(open, (isOpen) => {
-    if (!import.meta.client) return
-    if (isOpen) void enter()
-    else leave()
-  })
+  function containsShells(closing: Layer) {
+    const live = shellsOf(closing)
+    const seen = new Set<HTMLElement>()
+    const all: HTMLElement[] = []
+    for (const el of [...closing.shells, ...live]) {
+      if (seen.has(el)) continue
+      seen.add(el)
+      all.push(el)
+    }
+    return all
+  }
+
+  watch(
+    () => toValue(open),
+    (isOpen) => {
+      if (!import.meta.client) return
+      if (isOpen) reopen()
+      else markClosing()
+    },
+  )
 
   onUnmounted(() => {
     if (!import.meta.client) return
-    leave()
+    release(true)
     markShown(false)
   })
 
-  return { afterLeave: () => markShown(false) }
+  const level = computed(() => {
+    stackRevision.value
+    return layer ? stack.indexOf(layer) : -1
+  })
+
+  /** Whether this is the top-most live layer (not leaving): Escape and other top-only handlers check it. */
+  function isTop() {
+    return Boolean(layer) && layer === stack.at(-1) && !layer!.closing
+  }
+
+  return { afterLeave: () => release(false), level, isTop }
 }
 
 /** Whether a sheet or dialog is on screen: open, or still on its way out. */
