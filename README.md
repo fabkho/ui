@@ -180,6 +180,26 @@ field its focus back; only a cancel (✕, a slide away) blurs it and closes the 
 rest (a recording never opens a keyboard). The capsule reads `data-keyboard` (the soft keyboard, as the fold reads it);
 nothing about the panel's look or words changed.
 
+## PressLink
+
+`UiPressLink` is the base's early-start router link: a real `<a>` with a resolved `href` that preloads the
+destination and emits `press` on touch-down or mouse press, and `navigate` just before it takes the route.
+Mouse presses navigate at once; a finger on the tap, so a touch-scroll is not an activation. Modified
+clicks, another `target`, `download` and links marked `aria-disabled="true"` or `disabled` stay the
+browser's (a disabled link does nothing and keeps its focus).
+
+- `take?: (to, link) => boolean` — optional synchronous handled hook, called once per activation before the
+  click's default, route preload or navigation, with the destination taken (the link's own `to`, or a
+  `data-press-to` part's address) and the anchor. Return `true` to handle it (open a sheet): the default is
+  stopped, no `navigate` is emitted, and the page is neither navigated to nor preloaded. `press` still fires
+  on the way down so data prefetch and the caller's own warm-up run. Return `false` for normal navigation.
+- `preload?: (to, link) => boolean` — optional preload hook, called on touch-down or mouse press in place of
+  the router's route preload (a touch may still be a scroll, so `take` cannot decide it). Return `true` when
+  the hook preloaded or skipped the destination; `false` lets the link preload the route as usual.
+
+No history or router changes: `take` only suppresses this link's navigation; the app owns the sheet/layer
+and its address.
+
 ## Developing it
 
 - `pnpm install`
