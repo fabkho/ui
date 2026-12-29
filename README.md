@@ -88,7 +88,11 @@ layer's components.
    ```
 
 5. **Router.** `router.options.ts` makes the system Back close the top sheet or dialog (`useBackDismiss`). An app
-   with its own `history` wraps it the same way: `listenForBack(); return keepsForeignLayers(createWebHistory(base))`.
+   with its own `history` wraps it the same way: `listenForBack(); normalizeColdEntry(base); return keepsForeignLayers(createWebHistory(base))`.
+   `normalizeColdEntry` promotes an address-marked layer entry on cold load before the adapter reads `history.state`. A layer opts into an
+   address with `useBackDismiss(..., { layerHref })` — a router-resolved internal path (`/book/K?with=…`, no origin), or a getter/reactive
+   value for edition replacement; invalid or absent keeps the legacy same-address entry. A reload therefore opens the clean page at that
+   address, and Back still closes the layer without a page change.
 6. **Releases.** Nothing is pushed into an app. Each app pulls a release with a bump pull request that its owner
    reviews; the app keeps its pinned tag until then, and can pin an older one again (the rollback).
 
