@@ -10,6 +10,11 @@ export interface SheetTouchOptions {
   release: (position: number, velocity: number) => void
   /** The lowest place the finger may take the sheet to (px). Default: no limit. */
   max?: () => number
+  /**
+   * Clamp `move` to `[0, max]` (default true). `false` hands the raw position to `move`, so a
+   * caller with elastic damping keeps raw displacement separate from the visual pose.
+   */
+  clamp?: boolean
   /** A touch has begun in the sheet (before it is clear whom it belongs to). */
   start?: () => void
   /** The finger takes hold of the sheet for the first time in this gesture. */
@@ -142,8 +147,14 @@ export function useSheetTouch(options: SheetTouchOptions) {
         gesture.claimed = true
         options.claim?.()
       }
-      const lowest = options.max?.() ?? Number.POSITIVE_INFINITY
-      options.move(Math.min(lowest, Math.max(0, position + delta)))
+      // Re-read after claiming: a claim may rebase an interrupted settle to its current pose.
+      const from = options.position()
+      if (options.clamp === false) {
+        options.move(from + delta)
+      } else {
+        const lowest = options.max?.() ?? Number.POSITIVE_INFINITY
+        options.move(Math.min(lowest, Math.max(0, from + delta)))
+      }
       return
     }
     // Content's turn. While the browser pans for it, nothing to do; once the sheet has had the

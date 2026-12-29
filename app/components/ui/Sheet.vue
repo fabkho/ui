@@ -3,10 +3,12 @@ import { useKeyboardViewport } from '../../composables/useKeyboardInset'
 import { useModalLayer } from '../../composables/useModalLayer'
 import { useScrollable } from '../../composables/useScrollable'
 import { useSwipeDown } from '../../composables/useSwipeDown'
+import { useSheetDetents } from '../../composables/useSheetDetents'
 import { useUiText } from '../../composables/useUiText'
 import UiSheetHeader from './SheetHeader.vue'
 import { revealDelta, sheetLift } from '../../utils/keyboard'
 import { durationToken, prefersReducedMotion } from '../../utils/motion'
+import { sheetProgress, type SheetDetent } from '../../utils/sheetDrag'
 import { afterRise, browserEnvironment, defersFieldFocus, fieldMayTakeFocus, panelIsRising, RISE_FOCUS_MARGIN } from '../../utils/sheetFocus'
 import type { SheetRestore } from '../../utils/sheetRestore'
 // A bottom sheet the iOS way: it rises over a scrim and stays above the page,
@@ -66,6 +68,7 @@ interface SheetMotionContext {
 }
 type SheetMotionHook = (context: SheetMotionContext) => unknown
 const open = defineModel<boolean>('open', { required: true })
+const detent = defineModel<SheetDetent>('detent')
 
 const props = withDefaults(
   defineProps<{
@@ -117,6 +120,17 @@ const props = withDefaults(
     closeLabel?: string
     /** The standard header's action is running: disabled and `aria-busy`. */
     actionBusy?: boolean
+    /**
+     * Optional resting heights from the viewport bottom, sorted tallest first and deduplicated after
+     * resolution: a number up to 1 is a share of the sheet's room, a number above 1 is CSS px, a string
+     * is any CSS height (`50dvh`, `calc(50dvh + env(safe-area-inset-bottom))`) resolved in the browser
+     * on viewport/keyboard/rotation changes. `v-model:detent` picks the resting one (default tallest);
+     * release settles on the nearest projected detent and dismisses only past the lowest detent's
+     * close threshold or a qualifying flick. Omitted or empty keeps the legacy one-height sheet.
+     */
+    detents?: readonly SheetDetent[]
+    /** Bounded damped over-drag past the extremes of the detents; off by default, disabled by Reduce Motion. */
+    elastic?: boolean
     /** Optional coordinated transition controlling the panel and scrim, instead of the default CSS; see `SheetMotionContext`. */
     enter?: SheetMotionHook
     /** Optional coordinated leave; must call `done`/resolve `complete` (bounded), including cancel/unmount. */
@@ -137,6 +151,8 @@ const props = withDefaults(
     tone: undefined,
     closeLabel: undefined,
     actionBusy: false,
+    detents: undefined,
+    elastic: false,
     enter: undefined,
     leave: undefined,
   },
@@ -179,13 +195,44 @@ function close() {
   open.value = false
 }
 
-const { handlers, offset, dragging } = useSwipeDown(close)
-
 const scrim = useTemplateRef<HTMLElement>('scrim')
 const panel = useTemplateRef<HTMLElement>('panel')
 const body = useTemplateRef<HTMLElement>('body')
 const legacyHeader = useTemplateRef<HTMLElement>('legacyHeader')
 const headerComponent = useTemplateRef<{ getElement: () => HTMLElement | null }>('headerComponent')
+
+const detentsState = useSheetDetents({
+  detents: () => props.detents,
+  modelValue: () => detent.value,
+  onUpdate: (value) => (detent.value = value),
+  panel: () => panel.value,
+  active: () => open.value,
+})
+const dragOptIn = computed(() => Boolean(props.detents?.length || props.elastic))
+const hasDetents = computed(() => Boolean(detentsState.geometry.value?.points.length))
+
+/** The panel's rendered translateY (px) while a CSS settle is in flight: read on a drag claim only, never per move. */
+function currentPose(): number | null {
+  const el = panel.value
+  if (!el) return null
+  const transform = getComputedStyle(el).transform
+  if (!transform || transform === 'none') return null
+  const match = /^matrix(3d)?\((.+)\)$/.exec(transform)
+  if (!match) return null
+  const values = match[2]!.split(',').map(Number)
+  const y = match[1] ? values[13] : values[5]
+  return typeof y === 'number' && Number.isFinite(y) ? y + lift.value : null
+}
+
+const { handlers, offset, dragging, reset: resetDrag } = useSwipeDown(close, {
+  detents: () => detentsState.geometry.value,
+  rest: () => detentsState.restingPosition.value,
+  elastic: () => props.elastic,
+  reducedMotion: prefersReducedMotion,
+  pose: () => (dragOptIn.value ? currentPose() : null),
+  onDetent: detentsState.select,
+  keepDismissOffset: true,
+})
 /** The header element whichever mode is on: the standard `UiSheetHeader` or the legacy row. */
 function headerElement(): HTMLElement | null {
   return standard.value ? (headerComponent.value?.getElement() ?? null) : legacyHeader.value
@@ -255,6 +302,9 @@ function onKeydown(event: KeyboardEvent) {
 watch(open, (isOpen) => {
   if (!import.meta.client) return
   if (isOpen) {
+    cancelLeaveFrame()
+    fullTransform.value = false
+    resetDrag()
     // Coming back (`restore`): the hairline is where the scroll left it, drawn with the sheet.
     scrolled.value = (props.restore?.scroll ?? 0) > 0
     resting.value = Boolean(props.restore)
@@ -265,6 +315,7 @@ watch(open, (isOpen) => {
     window.addEventListener('keydown', onKeydown)
     if (props.restore) void putBack(props.restore.scroll)
     announceReady()
+    void nextTick(measurePanelHeight)
   } else {
     stopWaitingForRise()
     followsKeyboard.value = false
@@ -278,6 +329,8 @@ onUnmounted(() => {
   if (!import.meta.client) return
   stopWaitingForRise()
   cancelMotion()
+  cancelLeaveFrame()
+  panelObserver?.disconnect()
   if (leavePending) {
     leavePending = false
     emit('afterLeave')
@@ -298,6 +351,29 @@ const followsKeyboard = ref(false)
 watch(lift, () => (followsKeyboard.value = open.value))
 watch(dragging, (now) => now && (followsKeyboard.value = false))
 
+/** The panel's own height for legacy `--sheet-progress` (detents use the resolved tallest detent). */
+const panelHeight = ref(0)
+let panelObserver: ResizeObserver | undefined
+function measurePanelHeight() {
+  if (panel.value) panelHeight.value = panel.value.offsetHeight
+}
+onMounted(() => {
+  if (!import.meta.client) return
+  measurePanelHeight()
+  if (panel.value && typeof ResizeObserver !== 'undefined') {
+    panelObserver = new ResizeObserver(measurePanelHeight)
+    panelObserver.observe(panel.value)
+  }
+})
+// Keyboard lift/room changes (and rotation via the composable's listeners) re-resolve detents.
+watch(
+  [lift, room],
+  () => {
+    detentsState.refresh()
+    measurePanelHeight()
+  },
+  { flush: 'post' },
+)
 /** Scrolls the sheet's body (and only it) so the focused field shows whole above the keyboard. */
 function revealFocused() {
   const scroller = body.value
@@ -318,14 +394,27 @@ function onFocusin() {
 /** Stack slot of the live layer: scrim/panel z rise by 20 so a child scrim sits above its parent's panel. */
 const layerRank = computed(() => Math.max(0, level.value))
 const scrimStyle = computed(() => ({ zIndex: 40 + layerRank.value * 20 }))
+/** Published on panel and scrim: 0 closed, 1 fully raised (visual pose; body scroll stays its own sentinel). */
+const progress = computed(() => sheetProgress(offset.value, detentsState.geometry.value?.maxHeight ?? panelHeight.value))
+const progressStyle = computed(() => ({ '--sheet-progress': `${progress.value}` }))
+/**
+ * While true the panel's inline transform is translateY(100%) off-screen: an open at a lower resting
+ * detent starts there and rises to it, and a leave travels from its current/released offset to there
+ * instead of the resting inline transform overriding the leave classes. Set one frame in so the CSS
+ * transition has the target from/to it needs; coordinated enter/leave hooks keep owning their motion.
+ */
+const fullTransform = ref(false)
 const panelStyle = computed(() => {
   const y = offset.value - lift.value
+  const transform = fullTransform.value ? 'translateY(100%)' : y ? `translateY(${y}px)` : undefined
   return {
-    transform: y ? `translateY(${y}px)` : undefined,
+    transform,
     transition: dragging.value ? 'none' : undefined,
     zIndex: 50 + layerRank.value * 20,
     '--sheet-lift': `${lift.value}px`,
     '--sheet-room': room.value === null ? undefined : `${room.value}px`,
+    '--sheet-detent-height': detentsState.geometry.value ? `${detentsState.geometry.value.maxHeight}px` : undefined,
+    '--sheet-progress': `${progress.value}`,
   }
 })
 
@@ -465,24 +554,61 @@ function runMotion(phase: 'enter' | 'leave', el: HTMLElement, done: () => void) 
 function onBeforeEnter() {
   if (resting.value) {
     moving.value = false
+    fullTransform.value = false
     return
   }
   moving.value = true
+  startEnterFromBottom()
 }
 function onEnter(el: Element, done: () => void) {
   runMotion('enter', el as HTMLElement, done)
 }
 function onAfterEnter() {
   moving.value = false
+  fullTransform.value = false
+  cancelLeaveFrame()
 }
 function onEnterCancelled() {
   moving.value = false
+  fullTransform.value = false
+  cancelLeaveFrame()
   cancelMotion()
+}
+let leaveFrame: number | undefined
+function cancelLeaveFrame() {
+  if (leaveFrame !== undefined) cancelAnimationFrame(leaveFrame)
+  leaveFrame = undefined
+}
+/** A fresh open of a lower resting detent still rises from off-screen: start at 100%, then show the detent. */
+function startEnterFromBottom() {
+  cancelLeaveFrame()
+  fullTransform.value = false
+  if (!import.meta.client || customMotion.value || offset.value === 0) return
+  fullTransform.value = true
+  leaveFrame = requestAnimationFrame(() => {
+    leaveFrame = requestAnimationFrame(() => {
+      leaveFrame = undefined
+      if (open.value) fullTransform.value = false
+    })
+  })
+}
+/** Rebase the leave from a released drag offset: after leave-active is in place, travel to 100%. */
+function startLeaveFromReleased() {
+  cancelLeaveFrame()
+  fullTransform.value = false
+  if (!import.meta.client || customMotion.value || offset.value === 0) return
+  leaveFrame = requestAnimationFrame(() => {
+    leaveFrame = requestAnimationFrame(() => {
+      leaveFrame = undefined
+      if (leavePending) fullTransform.value = true
+    })
+  })
 }
 let leavePending = false
 function onBeforeLeave() {
   moving.value = true
   leavePending = true
+  startLeaveFromReleased()
 }
 function onLeave(el: Element, done: () => void) {
   runMotion('leave', el as HTMLElement, done)
@@ -490,11 +616,17 @@ function onLeave(el: Element, done: () => void) {
 function onLeaveCancelled() {
   moving.value = false
   leavePending = false
+  fullTransform.value = false
+  cancelLeaveFrame()
+  resetDrag()
   cancelMotion()
 }
 function onAfterLeave() {
   moving.value = false
   leavePending = false
+  fullTransform.value = false
+  cancelLeaveFrame()
+  resetDrag()
   if (!open.value) rendered.value = false
   afterLeave()
   emit('afterLeave')
@@ -506,7 +638,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
 <template>
   <Teleport to="body">
     <Transition name="scrim" :css="!resting && !customMotion">
-      <div v-if="open || (customMotion && rendered)" ref="scrim" class="pointer-events-auto fixed inset-0 touch-none bg-scrim" :style="scrimStyle" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
+      <div v-if="open || (customMotion && rendered)" ref="scrim" class="pointer-events-auto fixed inset-0 touch-none bg-scrim" :style="[scrimStyle, progressStyle]" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
     </Transition>
     <Transition
       v-if="rendered"
@@ -530,13 +662,14 @@ defineExpose({ panel, body, scrim, header: headerExposed })
         :aria-labelledby="titleId"
         tabindex="-1"
         class="sheet safe-bottom screen-bottom pointer-events-auto fixed inset-x-0 mx-auto flex w-full max-w-(--size-max-content) flex-col rounded-t-sheet bg-surface-sheet shadow-sheet outline-none"
-        :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full']"
+        :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full', hasDetents && 'has-detents']"
         :style="panelStyle"
         :data-testid="testid"
         :data-moving="moving || undefined"
         :data-keyboard="keyboard > 0 || undefined"
         :data-header-mode="standard ? resolvedHeaderMode : undefined"
         :data-compact="(standard && compact) || undefined"
+        :data-detents="hasDetents || undefined"
         v-on="handlers"
         @focusin="onFocusin"
       >
@@ -564,6 +697,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
               @close="close"
               @action="emit('action')"
               @back="emit('back')"
+              data-no-swipe
             >
               <template v-for="(_, name) in forwardedSlots" :key="name" #[name]>
                 <slot :name="name" />
@@ -585,6 +719,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
               class="col-start-1 row-start-1 -ml-sm min-h-(--size-touch) px-sm text-body text-ink-muted hover:text-ink"
               :data-testid="`${testid}.back`"
               @click="emit('back')"
+              data-no-swipe
             >
               {{ back }}
             </button>
@@ -594,6 +729,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
               class="col-start-1 row-start-1 -ml-sm min-h-(--size-touch) px-sm text-body text-ink-muted hover:text-ink"
               :data-testid="`${testid}.cancel`"
               @click="close"
+              data-no-swipe
             >
               {{ uiText.cancel }}
             </button>
@@ -608,6 +744,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
               class="col-start-1 row-start-1 -mr-sm min-h-(--size-touch) px-sm text-body font-semibold text-accent-ink disabled:text-ink-ghost"
               :data-testid="`${testid}.action`"
               @click="emit('action')"
+              data-no-swipe
             >
               {{ action }}
             </button>
@@ -654,6 +791,12 @@ defineExpose({ panel, body, scrim, header: headerExposed })
     calc(100dvh - var(--bar-top) - var(--spacing-sm) - var(--sheet-lift, 0px)),
     calc(var(--sheet-room, 100dvh) - var(--bar-top) - var(--spacing-sm))
   );
+}
+
+/* Opt-in detents: the tallest detent is the panel's height, so translating by a detent's position
+   leaves its height visible from the viewport bottom. `--sheet-detent-height` is the resolved px. */
+.sheet.has-detents {
+  height: var(--sheet-detent-height);
 }
 
 /* iOS 26's form accessory bar (‹ › ✓, a pill over the keyboard) is outside the visual viewport and

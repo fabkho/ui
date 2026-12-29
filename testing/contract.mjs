@@ -36,6 +36,8 @@ export const OWN_VARIABLES = [
   '--glow-a',
   '--sheet-lift',
   '--sheet-room',
+  '--sheet-detent-height',
+  '--sheet-progress',
   '--dialog-lift',
   '--dialog-room',
   '--keyboard-inset',
