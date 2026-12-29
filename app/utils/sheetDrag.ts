@@ -109,7 +109,7 @@ export function dismisses(position: number, velocity: number): boolean {
 }
 
 /** How far ahead the finger's speed carries a released sheet (ms): where it would come to rest. */
-const PROJECTION = 160
+export const PROJECTION = 160
 
 /**
  * Where a sheet with two detents ends up when let go at `position` at `velocity`
@@ -129,4 +129,126 @@ export function settle(
   const projected = position + velocity * PROJECTION
   if (projected > mediumPosition + mediumHeight * closeShare) return 'close'
   return Math.abs(projected) < Math.abs(projected - mediumPosition) ? 'large' : 'medium'
+}
+/** How much of the lowest detent's height a pull past it takes to dismiss (share). */
+export const CLOSE_SHARE = 0.35
+
+/**
+ * A detent height: a number up to 1 is a share of the available sheet height (`0.5` is half), a
+ * number above 1 is CSS px, and a string is any CSS height resolved in the browser (`50dvh`,
+ * `420px`, `calc(50dvh + env(safe-area-inset-bottom))`). No props on `UiSheet` keeps one height.
+ */
+export type SheetDetent = number | string
+
+/** A resolved detent: its height from the bottom edge and its position below the tallest detent. */
+export interface DetentPoint {
+  /** Position below the tallest place (px): 0 is the tallest detent, more is lower. */
+  position: number
+  /** Resolved height from the viewport's bottom edge (px), safe area included. */
+  height: number
+  /** The value from `detents` this came from, for `v-model:detent`. */
+  value: SheetDetent
+}
+
+/** Sorted, deduplicated detents with positions relative to the tallest. */
+export interface DetentGeometry {
+  /** The tallest detent's height (px): the panel's height for offsets and progress. */
+  maxHeight: number
+  /** Tallest first: `points[0].position === 0`, the lowest detent last. */
+  points: DetentPoint[]
+}
+
+/** The px height a numeric detent means against an available height; CSS strings resolve in the DOM. */
+export function detentPixels(value: SheetDetent, available: number): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null
+  if (!(available > 0)) return null
+  return value <= 1 ? value * available : value
+}
+
+/**
+ * Sorts (tallest first), deduplicates and clamps resolved detents to the available height, then
+ * gives each its position below the tallest (`maxHeight - height`, so 0 is the tallest).
+ */
+export function detentGeometry(
+  resolved: readonly { value: SheetDetent; height: number }[],
+  available: number,
+): DetentGeometry {
+  const ceiling = Number.isFinite(available) && available > 0 ? available : 0
+  const heights = resolved
+    .map((entry) => ({ ...entry, height: Math.min(ceiling, entry.height) }))
+    .filter((entry) => Number.isFinite(entry.height) && entry.height > 0)
+    .sort((a, b) => b.height - a.height)
+  const unique: { value: SheetDetent; height: number }[] = []
+  for (const entry of heights) {
+    if (unique.length && Math.abs(unique[unique.length - 1]!.height - entry.height) < 0.5) continue
+    unique.push(entry)
+  }
+  if (!unique.length) return { maxHeight: ceiling, points: [] }
+  const maxHeight = unique[0]!.height
+  return {
+    maxHeight,
+    points: unique.map((entry) => ({ height: entry.height, position: maxHeight - entry.height, value: entry.value })),
+  }
+}
+
+/**
+ * Where a sheet with arbitrary detents ends up when let go at `position` at `velocity` (px/ms, down
+ * positive): dismiss only past the lowest detent's close threshold (`closeShare` of its height) or a
+ * qualifying flick down; otherwise the detent nearest the projected position (`PROJECTION` ms), with
+ * ties falling to the lower (larger position) detent. Returns the index in `points` or `'close'`.
+ */
+export function settleDetent(
+  position: number,
+  velocity: number,
+  points: readonly DetentPoint[],
+  { closeShare = CLOSE_SHARE }: { closeShare?: number } = {},
+): number | 'close' {
+  if (!points.length) return 'close'
+  const lowest = points[points.length - 1]!
+  const beyond = position - lowest.position
+  if (beyond > lowest.height * closeShare) return 'close'
+  if (beyond > FLICK_DISTANCE && velocity > DISMISS_VELOCITY) return 'close'
+  const projected = position + velocity * PROJECTION
+  let index = 0
+  let nearest = Number.POSITIVE_INFINITY
+  for (let i = 0; i < points.length; i++) {
+    const distance = Math.abs(projected - points[i]!.position)
+    if (distance <= nearest) {
+      nearest = distance
+      index = i
+    }
+  }
+  return index
+}
+
+/** How far a bounded over-drag can show past an extreme (px): the asymptote of `rubberBand`. */
+export const ELASTIC_LIMIT = 80
+
+/** A bounded, damped travel for an over-drag of `overflow` px: 1:1 at the start, never past `limit`. */
+export function rubberBand(overflow: number, limit = ELASTIC_LIMIT): number {
+  if (!(overflow > 0) || !(limit > 0)) return 0
+  return (limit * overflow) / (overflow + limit)
+}
+
+/**
+ * The pose a sheet shows for a raw finger displacement (px below the tallest detent). Inside
+ * `[0, max]` it is 1:1. At the top it clamps to 0, or with `elastic` (and not Reduce Motion) damped
+ * above it. Past `max` (a lower detent) it damps with `elastic`; without it, a finite `max` clamps
+ * while an open `max` (the legacy one-height sheet) follows the finger down to dismiss. Release math
+ * and dismissal always read the raw position, never this visual pose.
+ */
+export function visualPosition(
+  raw: number,
+  { max = Number.POSITIVE_INFINITY, elastic = false, reducedMotion = false, limit = ELASTIC_LIMIT }: { max?: number; elastic?: boolean; reducedMotion?: boolean; limit?: number } = {},
+): number {
+  const damped = elastic && !reducedMotion
+  if (raw < 0) return damped ? -rubberBand(-raw, limit) : 0
+  if (raw > max) return damped ? max + rubberBand(raw - max, limit) : Number.isFinite(max) ? max : raw
+  return raw
+}
+
+/** The drag progress published as `--sheet-progress`: 0 closed, 1 fully raised. */
+export function sheetProgress(visual: number, maxHeight: number): number {
+  if (!(maxHeight > 0)) return visual <= 0 ? 1 : 0
+  return Math.min(1, Math.max(0, 1 - visual / maxHeight))
 }
