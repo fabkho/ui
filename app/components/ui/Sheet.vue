@@ -91,6 +91,13 @@ const props = withDefaults(
     /** Added for Libellus: the `data-autofocus` field takes focus once the sheet has finished rising, not in the opening tap (utils/sheetFocus.ts; on iOS it is the tap's by default). `false`: in the tap everywhere. */
     deferFocus?: boolean
     /**
+     * Optional internal router path displayed on this layer's history entry while it is open
+     * (`/book/K?with=…`, resolved/validated by `useBackDismiss`; never an origin or arbitrary URL). Absent or
+     * invalid keeps the legacy same-address entry. A getter is passed to `useModalLayer`, so a reactive prop
+     * change reconciles the address while the layer stays open.
+     */
+    layerHref?: string
+    /**
      * Which header the sheet uses. `legacy` (the default, and from `ui.sheet.headerMode`) keeps the text
      * Cancel/Done row; `fixed` or `overlay` forces the standard `UiSheetHeader` — round ✕ always left,
      * optional title and action, above the body (`fixed`) or over it (`overlay`). One sheet opts in here;
@@ -122,6 +129,7 @@ const props = withDefaults(
     cancel: true,
     back: undefined,
     deferFocus: true,
+    layerHref: undefined,
     headerMode: undefined,
     size: 'content',
     compact: false,
@@ -230,15 +238,19 @@ function stopWaitingForRise() {
   riseFocus = null
 }
 
-const { afterLeave } = useModalLayer(open, {
+const { afterLeave, level, isTop } = useModalLayer(open, {
   elements: () => [scrim.value, panel.value],
   // Stage 1: the panel while the field waits (focus trap, VoiceOver), else the field at once.
   initialFocus: () => (riseFocus ? panel.value : (autofocusField() ?? panel.value)),
   close,
+  layerHref: () => props.layerHref,
 })
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') close()
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  if (!isTop()) return
+  event.stopImmediatePropagation()
+  close()
 }
 watch(open, (isOpen) => {
   if (!import.meta.client) return
@@ -303,11 +315,15 @@ function onFocusin() {
   if (lift.value) revealFocused()
 }
 
+/** Stack slot of the live layer: scrim/panel z rise by 20 so a child scrim sits above its parent's panel. */
+const layerRank = computed(() => Math.max(0, level.value))
+const scrimStyle = computed(() => ({ zIndex: 40 + layerRank.value * 20 }))
 const panelStyle = computed(() => {
   const y = offset.value - lift.value
   return {
     transform: y ? `translateY(${y}px)` : undefined,
     transition: dragging.value ? 'none' : undefined,
+    zIndex: 50 + layerRank.value * 20,
     '--sheet-lift': `${lift.value}px`,
     '--sheet-room': room.value === null ? undefined : `${room.value}px`,
   }
@@ -490,7 +506,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
 <template>
   <Teleport to="body">
     <Transition name="scrim" :css="!resting && !customMotion">
-      <div v-if="open || (customMotion && rendered)" ref="scrim" class="pointer-events-auto fixed inset-0 z-40 touch-none bg-scrim" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
+      <div v-if="open || (customMotion && rendered)" ref="scrim" class="pointer-events-auto fixed inset-0 touch-none bg-scrim" :style="scrimStyle" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
     </Transition>
     <Transition
       v-if="rendered"
@@ -513,7 +529,7 @@ defineExpose({ panel, body, scrim, header: headerExposed })
         aria-modal="true"
         :aria-labelledby="titleId"
         tabindex="-1"
-        class="sheet safe-bottom screen-bottom pointer-events-auto fixed inset-x-0 z-50 mx-auto flex w-full max-w-(--size-max-content) flex-col rounded-t-sheet bg-surface-sheet shadow-sheet outline-none"
+        class="sheet safe-bottom screen-bottom pointer-events-auto fixed inset-x-0 mx-auto flex w-full max-w-(--size-max-content) flex-col rounded-t-sheet bg-surface-sheet shadow-sheet outline-none"
         :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full']"
         :style="panelStyle"
         :data-testid="testid"

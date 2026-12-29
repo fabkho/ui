@@ -75,11 +75,12 @@ const panel = useTemplateRef<HTMLElement>('panel')
 // Above everything, a sheet under it included: the rest is out of reach while
 // it asks, and focus goes back to what asked once it closes (useModalLayer).
 // Back closes it as Cancel does (never while the action runs).
-const { afterLeave } = useModalLayer(open, { elements: () => [scrim.value, panel.value], initialFocus: () => panel.value, close })
+const { afterLeave, level, isTop } = useModalLayer(open, { elements: () => [scrim.value, panel.value], initialFocus: () => panel.value, close })
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  // Only the dialog closes: a sheet under it keeps its own Escape for later.
+  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+  // Only the top layer's dialog closes (and only while not busy); a sheet under it keeps its own Escape for later.
+  if (!isTop()) return
   event.stopImmediatePropagation()
   close()
 }
@@ -115,9 +116,13 @@ watch(lift, async () => {
 function onFocusin() {
   if (lift.value) revealFocused()
 }
-// `translate`, not `transform`: the way in and out is the transform.
+// `translate`, not `transform`: the way in and out is the transform. The stack slot orders the z
+// indices (scrim < panel < next scrim) above any sheet below this dialog.
+const layerRank = computed(() => Math.max(0, level.value))
+const scrimStyle = computed(() => ({ zIndex: 60 + layerRank.value * 20 }))
 const panelStyle = computed(() => ({
   translate: lift.value ? `0 ${-lift.value}px` : undefined,
+  zIndex: 70 + layerRank.value * 20,
   '--dialog-lift': `${lift.value}px`,
   '--dialog-room': room.value === null ? undefined : `${room.value}px`,
 }))
@@ -129,7 +134,7 @@ const textId = useId()
 <template>
   <Teleport to="body">
     <Transition name="scrim">
-      <div v-if="open" ref="scrim" class="fixed inset-0 z-60 touch-none bg-scrim" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
+      <div v-if="open" ref="scrim" class="fixed inset-0 touch-none bg-scrim" :style="scrimStyle" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
     </Transition>
     <Transition name="dialog" @after-leave="afterLeave">
       <section
@@ -140,7 +145,7 @@ const textId = useId()
         :aria-labelledby="titleId"
         :aria-describedby="text ? textId : undefined"
         tabindex="-1"
-        class="dialog safe-bottom screen-bottom fixed inset-x-0 z-70 mx-auto flex w-full max-w-(--size-max-content) flex-col px-ml outline-none"
+        class="dialog safe-bottom screen-bottom fixed inset-x-0 mx-auto flex w-full max-w-(--size-max-content) flex-col px-ml outline-none"
         :style="panelStyle"
         :data-testid="testid"
         @focusin="onFocusin"
