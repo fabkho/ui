@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.0](https://github.com/fabkho/ui/compare/v0.16.0...v0.17.0) (2026-12-29)
+
+
+### Features
+
+* **layers:** support addressable layerHref in system Back history ([#73](https://github.com/fabkho/ui/issues/73)) ([d9f06a8](https://github.com/fabkho/ui/commit/d9f06a8e0117a9ec77ce58e615524373b2869d6c))
+* **layers:** thread layerHref and split logical close from visual release ([#74](https://github.com/fabkho/ui/issues/74)) ([7a39d48](https://github.com/fabkho/ui/commit/7a39d482f23ef41ba7490fbd04cca7f4cdb4f8e2))
+* let UiPressLink hand a handled activation to its caller ([#70](https://github.com/fabkho/ui/issues/70)) ([c0585f8](https://github.com/fabkho/ui/commit/c0585f85bce2e565b7a83615f117ce4f75d56c1f))
+* **sheet:** add opt-in detents, elastic over-drag and drag progress ([#75](https://github.com/fabkho/ui/issues/75)) ([5171dee](https://github.com/fabkho/ui/commit/5171dee18a1660a1e495c16dfd09e957a8e029a0))
+* **sheet:** add opt-in standard sheet header ([#72](https://github.com/fabkho/ui/issues/72)) ([0380941](https://github.com/fabkho/ui/commit/038094108756e75bd710112048d04070e6e925d6))
+
 ## [0.16.0](https://github.com/fabkho/ui/compare/v0.15.2...v0.16.0) (2026-12-28)
 
 
