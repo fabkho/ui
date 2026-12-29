@@ -19,7 +19,7 @@ defineSlots<{ default?: () => unknown }>()
   <button
     type="button"
     :aria-label="label"
-    class="relative flex size-(--size-touch) items-center justify-center text-ink disabled:opacity-50"
+    class="relative flex size-(--size-touch) items-center justify-center rounded-pill text-ink focus-visible:outline-(length:--stroke-focus) focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50"
   >
     <span class="round flex size-(--size-button-md) items-center justify-center rounded-pill edge">
       <slot><UiIcon v-if="icon" :name="icon" :size="20" /></slot>

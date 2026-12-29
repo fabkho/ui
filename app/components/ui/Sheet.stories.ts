@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import UiSheet from './Sheet.vue'
 import UiButton from './Button.vue'
+import UiRoundButton from './RoundButton.vue'
 import UiField from './Field.vue'
 import UiRow from './Row.vue'
 import UiRowGroup from './RowGroup.vue'
@@ -487,3 +488,328 @@ export const BackGerman: Story = { args: { action: 'Erstellen', back: 'Zurück',
 
 /** `back`, open, in the night theme. */
 export const BackNight: Story = { args: { action: 'Create', back: 'Back', title: 'New group' }, globals: { theme: 'night' }, render: Open.render }
+
+
+// ------------------------------------------------- the standard header mode (U1)
+
+/**
+ * New header mode (`headerMode: 'fixed'`): UiSheet renders `UiSheetHeader`
+ * outside `[data-sheet-body]`, with the round ✕ left and the compact primary
+ * Save right. Close and Escape still return focus to the opener; no text
+ * Cancel is drawn.
+ */
+export const StandardHeader: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'goalSheet', headerMode: 'fixed' },
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open sheet' })
+    await userEvent.click(opening)
+    const dialog = await dialogOf('Reading goal')
+    await expect(dialog).toHaveAttribute('data-header-mode', 'fixed')
+    const header = within(dialog).getByTestId('goalSheet.header')
+    const body = dialog.querySelector('[data-sheet-body]')!
+    await expect(body.contains(header)).toBe(false)
+    await expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull()
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    await expect(close).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Save' })).toBeVisible()
+    await userEvent.click(close)
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opening).toHaveFocus())
+  },
+}
+
+/** No title and no action: the close stays, the heading still names the dialog with ui.text.sheet. */
+export const StandardNoTitleNoAction: Story = {
+  args: { title: '', action: undefined, cancel: false, testid: 'untitledSheet', headerMode: 'fixed' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Sheet')
+    await expect(within(dialog).queryByTestId('untitledSheet.action')).toBeNull()
+    await expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
+    await expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull()
+  },
+}
+
+/** Save while busy: disabled and aria-busy; the round ✕ still closes it. */
+export const StandardSaveBusy: Story = {
+  args: { title: 'Reading goal', action: 'Save', actionBusy: true, testid: 'saveSheet', headerMode: 'fixed' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Reading goal')
+    const save = within(dialog).getByRole('button', { name: 'Save' })
+    await expect(save).toBeDisabled()
+    await expect(save).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+/**
+ * Overlay header over the body with Book's paired icon pill (`#actions` wins
+ * over `action`), `showTitle` off at rest and compact title once scrolled;
+ * compact and expanded keep the same focusable controls (one element each).
+ */
+export const StandardPairedIcons: Story = {
+  args: { title: 'The Left Hand of Darkness', action: 'Save', testid: 'bookSheet', headerMode: 'overlay', tone: 'glass' },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRoundButton },
+    setup: () => ({ args, open: ref(false), compact: ref(false) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open" :compact="compact" :show-title="compact">
+          <template #actions>
+            <UiRoundButton icon="plus" label="Add to collection" data-testid="bookSheet.add" />
+            <UiRoundButton icon="more" label="Book options" data-testid="bookSheet.options" />
+          </template>
+          <UiButton tone="secondary" @click="compact = true">Make compact</UiButton>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('The Left Hand of Darkness')
+    await expect(dialog).toHaveAttribute('data-header-mode', 'overlay')
+    const header = within(dialog).getByTestId('bookSheet.header')
+    await expect(getComputedStyle(header.parentElement!).position).toBe('absolute')
+    await expect(within(dialog).queryByTestId('bookSheet.action')).toBeNull()
+    await expect(within(dialog).queryByTestId('bookSheet.compactTitle')).toBeNull()
+    const close = within(dialog).getByTestId('bookSheet.close')
+    const options = within(dialog).getByRole('button', { name: 'Book options' })
+    await expect(within(dialog).getByRole('button', { name: 'Add to collection' })).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make compact' }))
+    await waitFor(() => expect(within(dialog).getByTestId('bookSheet.compactTitle')).toBeVisible())
+    await expect(header).toHaveAttribute('data-tone', 'surface')
+    await expect(within(dialog).getByTestId('bookSheet.close')).toBe(close)
+    await expect(within(dialog).getByRole('button', { name: 'Book options' })).toBe(options)
+    await expect(within(dialog).getByTestId('bookSheet.close')).toBeVisible()
+  },
+}
+
+/** Wizard: ✕ always closes; `back` is its own button and steps back without closing, emitting back. */
+export const StandardWizard: Story = {
+  args: { title: 'New group', action: 'Next', testid: 'buddySetup', headerMode: 'fixed' },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => ({ args, open: ref(false), step: ref(1), backs: ref(0) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="step = 1; open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open" :back="step === 2 ? 'Back' : undefined" :action="step === 1 ? 'Next' : 'Create'" @action="step === 1 ? (step = 2) : (open = false)" @back="backs++; step = 1">
+          <p class="text-body text-ink-muted" :data-step="step">{{ step === 1 ? 'Step 1: who is in the group?' : 'Step 2: what is it called?' }}</p>
+        </UiSheet>
+        <output class="sr-only" data-testid="backs">{{ backs }}</output>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('New group')
+    await expect(within(dialog).queryByRole('button', { name: 'Back' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
+    await expect(within(dialog).getByText('Step 2: what is it called?')).toBeVisible()
+    const back = within(dialog).getByRole('button', { name: 'Back' })
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    await expect(back).not.toBe(close)
+    await userEvent.click(back)
+    await waitFor(() => expect(within(dialog).getByText('Step 1: who is in the group?')).toBeVisible())
+    await expect(within(document.body).getByRole('dialog', { name: 'New group' })).toBeVisible()
+    await expect(within(canvasElement).getByTestId('backs')).toHaveTextContent('1')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+/** Keyboard and focus in the new mode: the field still takes focus after the rise, and the round close is reachable and closes. */
+export const StandardKeyboardAndFocus: Story = {
+  args: { title: 'Add a book', action: 'Add', testid: 'addBook', headerMode: 'fixed' },
+  render: opener,
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open sheet' })
+    await userEvent.click(opening)
+    const dialog = await dialogOf('Add a book')
+    const field = within(dialog).getByLabelText('ISBN')
+    await waitFor(() => expect(field).toHaveFocus())
+    await expect(dialog).not.toHaveAttribute('data-moving')
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    close.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(opening).toHaveFocus())
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+/** Restored open (restore) in the new mode: no rise, the scroll put back, the header present. */
+export const StandardRestore: Story = {
+  args: { title: 'Choose a shelf', action: 'Save', testid: 'restoreSheet', headerMode: 'fixed' },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRow, UiRowGroup },
+    setup: () => ({
+      args,
+      open: ref(false),
+      restore: ref({ scroll: 120 }),
+      shelves: Array.from({ length: 24 }, (_, i) => `Shelf ${i + 1}`),
+    }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open" :restore="restore">
+          <UiRowGroup>
+            <UiRow v-for="shelf in shelves" :key="shelf" as="button" :label="shelf" />
+          </UiRowGroup>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Choose a shelf')
+    const body = dialog.querySelector<HTMLElement>('[data-sheet-body]')!
+    await waitFor(() => expect(body.scrollTop).toBeGreaterThanOrEqual(100))
+    await expect(dialog).not.toHaveAttribute('data-moving')
+    await expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
+  },
+}
+
+/**
+ * Events and exposed refs: `ready` hands the mounted panel, body and header
+ * (the same elements the exposed refs return), and `afterLeave` fires once
+ * the panel has gone.
+ */
+export const StandardEvents: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'eventsSheet', headerMode: 'fixed' },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => {
+      const open = ref(false)
+      const sheet = ref<{ panel?: HTMLElement; body?: HTMLElement; header?: HTMLElement } | null>(null)
+      const ready = ref('none')
+      const left = ref(0)
+      const onReady = (elements: { panel: HTMLElement; body: HTMLElement; header: HTMLElement }) => {
+        const refs = sheet.value
+        const same = refs?.panel === elements.panel && refs?.body === elements.body && refs?.header === elements.header
+        ready.value = `${elements.panel.getAttribute('role')}:${elements.body.hasAttribute('data-sheet-body')}:${elements.header.getAttribute('data-testid')}:${same}`
+      }
+      return { args, open, sheet, ready, left, onReady }
+    },
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet ref="sheet" v-bind="args" v-model:open="open" @ready="onReady" @afterLeave="left++" />
+        <output data-testid="ready">{{ ready }}</output>
+        <output data-testid="left">{{ left }}</output>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    await dialogOf('Reading goal')
+    await waitFor(() => expect(within(canvasElement).getByTestId('ready')).toHaveTextContent('dialog:true:eventsSheet.header:true'))
+    await userEvent.click(within(document.body).getByTestId('eventsSheet.close'))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(within(canvasElement).getByTestId('left')).toHaveTextContent('1'))
+  },
+}
+
+/**
+ * Coordinated motion hooks: the optional `leave` hook receives the elements,
+ * an abort signal and completion, and controls when the sheet finishes.
+ */
+export const StandardCoordinatedMotion: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'motionSheet', headerMode: 'fixed' },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => {
+      const open = ref(false)
+      const calls = ref(0)
+      const elements = ref('none')
+      const left = ref(0)
+      const leave = async (context: { elements: { panel: HTMLElement; body: HTMLElement; header: HTMLElement } }) => {
+        calls.value++
+        elements.value = `${context.elements.panel.getAttribute('role')}:${context.elements.body.hasAttribute('data-sheet-body')}:${context.elements.header.getAttribute('data-testid')}`
+        await context.complete
+      }
+      return { args, open, calls, elements, left, leave }
+    },
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open" :leave="leave" @afterLeave="left++" />
+        <output data-testid="calls">{{ calls }}</output>
+        <output data-testid="elements">{{ elements }}</output>
+        <output data-testid="left">{{ left }}</output>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Reading goal')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    // Bounded completion lets go even though the hook only awaits its complete promise.
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull(), { timeout: 4000 })
+    await expect(within(canvasElement).getByTestId('calls')).toHaveTextContent('1')
+    await expect(within(canvasElement).getByTestId('elements')).toHaveTextContent('dialog:true:motionSheet.header')
+    await expect(within(canvasElement).getByTestId('left')).toHaveTextContent('1')
+  },
+}
+
+/** Full panel height with the overlay header: header over the body, outside it, and the panel fills the ceiling. */
+export const StandardFullOverlay: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'fullSheet', headerMode: 'overlay', size: 'full' },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => ({ args, open: ref(true) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open" />
+      </div>`,
+  }),
+  play: async () => {
+    const dialog = await dialogOf('Reading goal')
+    await expect(dialog).toHaveClass('sheet-full')
+    await expect(dialog).toHaveAttribute('data-header-mode', 'overlay')
+    const header = within(dialog).getByTestId('fullSheet.header')
+    await expect(getComputedStyle(header.parentElement!).position).toBe('absolute')
+    await expect(dialog.querySelector('[data-sheet-body]')!.contains(header)).toBe(false)
+  },
+}
+
+/** Legacy mode stays the default: no headerMode (and ui.sheet.headerMode is legacy) keeps Cancel and has no round close. */
+export const LegacyStaysDefault: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'legacySheet' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Reading goal')
+    await expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeVisible()
+    await expect(within(dialog).queryByTestId('legacySheet.close')).toBeNull()
+    await expect(dialog).toHaveAttribute('data-testid', 'legacySheet')
+  },
+}
+
+/** The standard header in the night theme, open at rest. */
+export const StandardNight: Story = {
+  args: { title: 'Reading goal', action: 'Save', testid: 'nightSheet', headerMode: 'fixed' },
+  globals: { theme: 'night' },
+  render: args => ({
+    components: { UiSheet },
+    setup: () => ({ args, open: ref(true) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open" />
+      </div>`,
+  }),
+}
+
+/** The standard header in the German sample: localized close name and a longer action. */
+export const StandardGerman: Story = {
+  args: { title: 'Leseziel festlegen', action: 'Speichern', testid: 'germanSheet', headerMode: 'fixed' },
+  globals: { locale: 'de' },
+  render: args => ({
+    components: { UiSheet },
+    setup: () => ({ args, open: ref(true) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open" />
+      </div>`,
+  }),
+  play: async () => {
+    const dialog = await dialogOf('Leseziel festlegen')
+    await expect(within(dialog).getByRole('button', { name: 'Schließen' })).toBeVisible()
+  },
+}

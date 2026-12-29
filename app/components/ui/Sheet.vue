@@ -4,17 +4,24 @@ import { useModalLayer } from '../../composables/useModalLayer'
 import { useScrollable } from '../../composables/useScrollable'
 import { useSwipeDown } from '../../composables/useSwipeDown'
 import { useUiText } from '../../composables/useUiText'
+import UiSheetHeader from './SheetHeader.vue'
 import { revealDelta, sheetLift } from '../../utils/keyboard'
 import { durationToken, prefersReducedMotion } from '../../utils/motion'
 import { afterRise, browserEnvironment, defersFieldFocus, fieldMayTakeFocus, panelIsRising, RISE_FOCUS_MARGIN } from '../../utils/sheetFocus'
 import type { SheetRestore } from '../../utils/sheetRestore'
-// A bottom sheet the iOS way: it rises over a scrim with a grabber and a title
-// row — a text Cancel at the top left (never a round ✕), the title in the
-// middle, the sheet's one action at the right in the lamp colour. Closed by
-// Cancel, a tap on the scrim, Escape, swiping it down, or the system Back
-// (Android's back gesture: useBackDismiss.ts); any change of page closes it
-// too. `back` (a step back in a sheet of steps) takes Cancel's place with its own word and event. Respects the home indicator. `testid` names the sheet; Cancel and the
-// action get `<testid>.cancel` and `<testid>.action`.
+// A bottom sheet the iOS way: it rises over a scrim and stays above the page,
+// closed by the scrim, Escape, swiping down, the system Back (useBackDismiss.ts)
+// or any change of page. Two header modes: the legacy row (`ui.sheet.headerMode`
+// or `headerMode: 'legacy'`, the default) is a text Cancel at the top left, the
+// title and one action (`<testid>.cancel`, `<testid>.action`); `headerMode:
+// 'fixed'` or `'overlay'` forces `UiSheetHeader` — round ✕ always left, optional
+// title and action, `#title`/`#actions` slots, `<testid>.close`, `.action` (a
+// real action only), `.back` (a separate previous-step button) and
+// `.sheetTitle`/`.compactTitle`. The header is always outside `[data-sheet-body]`
+// (`fixed` above it, `overlay` over it); `size: 'full'` fills the near-full
+// height. `ready` hands over `{ panel, body, header }`, `afterLeave` fires once
+// the panel has gone, and optional `enter`/`leave` hooks can coordinate motion.
+// The panel keeps its layer, inert, scroll lock and focus ownership in both.
 //
 // While it is open the rest of the app is out of reach (`inert`), the page
 // does not scroll under it, and focus is inside it: on the panel at once, and
@@ -36,6 +43,28 @@ import type { SheetRestore } from '../../utils/sheetRestore'
 // with it, the sheet is simply there, as if it had stayed open under that
 // page — at its resting place with its scrim, its list scrolled where it was,
 // nothing rising or fading in. A fresh open (no `restore`) still rises.
+
+/** The elements a sheet's `ready` event and its coordinated motion hooks are handed. */
+interface SheetReadyElements {
+  panel: HTMLElement
+  body: HTMLElement
+  header: HTMLElement
+}
+/**
+ * What an optional coordinated `enter`/`leave` hook receives. `elements` are
+ * the panel and its scrim, header and body (the panel is passed in too);
+ * `signal` aborts if the transition is cancelled or the sheet unmounts; call
+ * `done` when finished and/or await `complete`, which also resolves at the
+ * bound if the hook never finishes.
+ */
+interface SheetMotionContext {
+  phase: 'enter' | 'leave'
+  elements: { panel: HTMLElement; scrim: HTMLElement | null; header: HTMLElement | null; body: HTMLElement | null }
+  signal: AbortSignal
+  done: () => void
+  complete: Promise<void>
+}
+type SheetMotionHook = (context: SheetMotionContext) => unknown
 const open = defineModel<boolean>('open', { required: true })
 
 const props = withDefaults(
@@ -53,28 +82,90 @@ const props = withDefaults(
     /** Added for Bookretreats: `false` leaves Cancel out, for a sheet only read (its action closes it). */
     cancel?: boolean
     /**
-     * A step back in a sheet of several steps ("Back"): the word stands at the left where Cancel stands (it replaces
-     * Cancel) and emits `back` (`<testid>.back`); the sheet's owner changes the step. Escape, the scrim and a swipe
-     * down still close the sheet. Default: none (Cancel, or nothing with `cancel` off).
+     * A step back in a sheet of several steps ("Back"), legacy header: the word stands at the left where Cancel
+     * stands (it replaces Cancel) and emits `back` (`<testid>.back`); in the standard header it is a separate
+     * button beside the round ✕. The sheet's owner changes the step. Escape, the scrim and a swipe down still
+     * close the sheet. Default: none (Cancel, or nothing with `cancel` off).
      */
     back?: string
     /** Added for Libellus: the `data-autofocus` field takes focus once the sheet has finished rising, not in the opening tap (utils/sheetFocus.ts; on iOS it is the tap's by default). `false`: in the tap everywhere. */
     deferFocus?: boolean
+    /**
+     * Which header the sheet uses. `legacy` (the default, and from `ui.sheet.headerMode`) keeps the text
+     * Cancel/Done row; `fixed` or `overlay` forces the standard `UiSheetHeader` — round ✕ always left,
+     * optional title and action, above the body (`fixed`) or over it (`overlay`). One sheet opts in here;
+     * an app flips its default in `app.config.ts`. The close button always closes; `cancel` and the left-word
+     * form of `back` are legacy-only.
+     */
+    headerMode?: 'legacy' | 'fixed' | 'overlay'
+    /** The panel's height: the content's own (`content`) or near-full `dvh` (`full`). Default: `content`. */
+    size?: 'content' | 'full'
+    /** Standard header compact chrome (opaque surface and hairline, same controls); forwarded to `UiSheetHeader`. */
+    compact?: boolean
+    /** Draw the title in the standard header; `false` keeps it for the dialog's name only. Default: `true`. */
+    showTitle?: boolean
+    /** Standard header tone: `surface`, or `glass` over artwork (default `glass` for `overlay`, `surface` for `fixed`). */
+    tone?: 'surface' | 'glass'
+    /** The standard close button's name for assistive tech. Default: `ui.text.close`. */
+    closeLabel?: string
+    /** The standard header's action is running: disabled and `aria-busy`. */
+    actionBusy?: boolean
+    /** Optional coordinated transition controlling the panel and scrim, instead of the default CSS; see `SheetMotionContext`. */
+    enter?: SheetMotionHook
+    /** Optional coordinated leave; must call `done`/resolve `complete` (bounded), including cancel/unmount. */
+    leave?: SheetMotionHook
   }>(),
-  { action: undefined, actionDisabled: false, restore: null, cancel: true, back: undefined, deferFocus: true },
+  {
+    action: undefined,
+    actionDisabled: false,
+    restore: null,
+    cancel: true,
+    back: undefined,
+    deferFocus: true,
+    headerMode: undefined,
+    size: 'content',
+    compact: false,
+    showTitle: true,
+    tone: undefined,
+    closeLabel: undefined,
+    actionBusy: false,
+    enter: undefined,
+    leave: undefined,
+  },
 )
 const emit = defineEmits<{
   /** The action at the right was pressed; the sheet's owner decides what it does (usually closes the sheet). */
   action: []
   /** The left word (`back`) was pressed: the owner goes one step back. */
   back: []
+  /** The standard header is in place and these elements are mounted (again on each open). */
+  ready: [elements: SheetReadyElements]
+  /** The panel and scrim have finished leaving (also when the sheet unmounts mid-leave). */
+  afterLeave: []
 }>()
 defineSlots<{
   /** The sheet's content, in the body under the header (a body that scrolls, if what is in it is long). */
   default?: () => unknown
+  /** Standard header: the title's contents, not its frame. */
+  title?: () => unknown
+  /** Standard header: grouped actions in the right-hand pill; wins over `action`. */
+  actions?: () => unknown
 }>()
 
 const uiText = useUiText()
+const appConfig = useAppConfig()
+/** Which header this sheet uses: its own `headerMode`, else the app's `ui.sheet.headerMode`, else legacy. */
+const resolvedHeaderMode = computed<'legacy' | 'fixed' | 'overlay'>(() => props.headerMode ?? (appConfig.ui as { sheet?: { headerMode?: 'legacy' | 'fixed' | 'overlay' } }).sheet?.headerMode ?? 'legacy')
+const standard = computed(() => resolvedHeaderMode.value === 'fixed' || resolvedHeaderMode.value === 'overlay')
+const headerTone = computed(() => props.tone ?? (resolvedHeaderMode.value === 'overlay' ? 'glass' : 'surface'))
+const slots = useSlots()
+/** Only the header slots the caller actually gave: no slot, no empty forwarded slot or pill. */
+const forwardedSlots = computed(() => {
+  const forwarded: Record<string, () => unknown> = {}
+  if (slots.title) forwarded.title = slots.title
+  if (slots.actions) forwarded.actions = slots.actions
+  return forwarded
+})
 
 function close() {
   open.value = false
@@ -85,6 +176,22 @@ const { handlers, offset, dragging } = useSwipeDown(close)
 const scrim = useTemplateRef<HTMLElement>('scrim')
 const panel = useTemplateRef<HTMLElement>('panel')
 const body = useTemplateRef<HTMLElement>('body')
+const legacyHeader = useTemplateRef<HTMLElement>('legacyHeader')
+const headerComponent = useTemplateRef<{ getElement: () => HTMLElement | null }>('headerComponent')
+/** The header element whichever mode is on: the standard `UiSheetHeader` or the legacy row. */
+function headerElement(): HTMLElement | null {
+  return standard.value ? (headerComponent.value?.getElement() ?? null) : legacyHeader.value
+}
+const headerExposed = computed(() => headerElement())
+/** Announces the mounted panel, body and header once they exist for an open. */
+function announceReady() {
+  void nextTick(() => {
+    if (!open.value || !panel.value || !body.value) return
+    const header = headerElement()
+    if (!header) return
+    emit('ready', { panel: panel.value, body: body.value, header })
+  })
+}
 /** The body scrolls (a long list): then the keyboard has to reach it (WCAG 2.1.1), and it is a named region. */
 const scrollable = useScrollable(body)
 
@@ -145,15 +252,24 @@ watch(open, (isOpen) => {
     if (waitsForRise()) riseFocus = afterRise(endRise, durationToken('sheet') + RISE_FOCUS_MARGIN, { stillRising: () => panelIsRising(panel.value) })
     window.addEventListener('keydown', onKeydown)
     if (props.restore) void putBack(props.restore.scroll)
+    announceReady()
   } else {
     stopWaitingForRise()
     followsKeyboard.value = false
     window.removeEventListener('keydown', onKeydown)
   }
 })
+onMounted(() => {
+  if (open.value) announceReady()
+})
 onUnmounted(() => {
   if (!import.meta.client) return
   stopWaitingForRise()
+  cancelMotion()
+  if (leavePending) {
+    leavePending = false
+    emit('afterLeave')
+  }
   window.removeEventListener('keydown', onKeydown)
 })
 
@@ -260,29 +376,135 @@ async function putBack(scroll: number) {
  */
 const rendered = ref(open.value)
 watch(open, (isOpen) => isOpen && (rendered.value = true))
+
+/** Optional coordinated motion: the hook controls the transition instead of the default CSS. */
+const customMotion = computed(() => Boolean(props.enter || props.leave))
+/** Only handed to the Transition in coordinated mode; in CSS mode Vue must own the hooks. */
+const enterHook = computed(() => (customMotion.value ? onEnter : undefined))
+const leaveHook = computed(() => (customMotion.value ? onLeave : undefined))
+/** A hook that never finishes is released anyway (ms): the bound the plan asks for. */
+const MOTION_BOUND = 2000
+type ActiveMotion = { controller: AbortController; finish: () => void; cancel: () => void }
+let activeMotion: ActiveMotion | null = null
+
+function cancelMotion() {
+  const motion = activeMotion
+  if (!motion) return
+  activeMotion = null
+  motion.cancel()
+}
+
+/**
+ * Runs one coordinated hook: hands it the elements, an abort signal and both
+ * completion forms (a `done` callback and a `complete` promise). Whichever of
+ * done/promise/timeout comes first finishes the transition once; cancel/unmount
+ * aborts the signal and resolves `complete` once without letting Vue finish a
+ * transition the browser cancelled.
+ */
+function runMotion(phase: 'enter' | 'leave', el: HTMLElement, done: () => void) {
+  const hook = phase === 'enter' ? props.enter : props.leave
+  if (!hook || (phase === 'enter' && resting.value)) {
+    done()
+    return
+  }
+  cancelMotion()
+  const controller = new AbortController()
+  let finished = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let resolveComplete!: () => void
+  const complete = new Promise<void>((resolve) => (resolveComplete = resolve))
+  function cancel() {
+    if (finished) return
+    finished = true
+    clearTimeout(timer)
+    controller.abort()
+    resolveComplete()
+  }
+  function finish() {
+    if (finished) return
+    finished = true
+    clearTimeout(timer)
+    if (activeMotion && activeMotion.finish === finish) activeMotion = null
+    resolveComplete()
+    done()
+  }
+  const motion: ActiveMotion = { controller, finish, cancel }
+  timer = setTimeout(finish, MOTION_BOUND)
+  activeMotion = motion
+  const context: SheetMotionContext = {
+    phase,
+    elements: { panel: el, scrim: scrim.value, header: headerElement(), body: body.value },
+    signal: controller.signal,
+    done: finish,
+    complete,
+  }
+  try {
+    const result = hook(context)
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') Promise.resolve(result).then(finish, finish)
+  } catch {
+    finish()
+  }
+}
+
+function onBeforeEnter() {
+  if (resting.value) {
+    moving.value = false
+    return
+  }
+  moving.value = true
+}
+function onEnter(el: Element, done: () => void) {
+  runMotion('enter', el as HTMLElement, done)
+}
+function onAfterEnter() {
+  moving.value = false
+}
+function onEnterCancelled() {
+  moving.value = false
+  cancelMotion()
+}
+let leavePending = false
+function onBeforeLeave() {
+  moving.value = true
+  leavePending = true
+}
+function onLeave(el: Element, done: () => void) {
+  runMotion('leave', el as HTMLElement, done)
+}
+function onLeaveCancelled() {
+  moving.value = false
+  leavePending = false
+  cancelMotion()
+}
 function onAfterLeave() {
   moving.value = false
+  leavePending = false
   if (!open.value) rendered.value = false
   afterLeave()
+  emit('afterLeave')
 }
+
+defineExpose({ panel, body, scrim, header: headerExposed })
 </script>
 
 <template>
   <Teleport to="body">
-    <Transition name="scrim" :css="!resting">
-      <div v-if="open" ref="scrim" class="pointer-events-auto fixed inset-0 z-40 touch-none bg-scrim" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
+    <Transition name="scrim" :css="!resting && !customMotion">
+      <div v-if="open || (customMotion && rendered)" ref="scrim" class="pointer-events-auto fixed inset-0 z-40 touch-none bg-scrim" aria-hidden="true" :data-testid="`${testid}.scrim`" @click="close" />
     </Transition>
     <Transition
       v-if="rendered"
       name="sheet"
-      :css="!resting"
+      :css="!resting && !customMotion"
       appear
-      @before-enter="moving = true"
-      @after-enter="moving = false"
-      @enter-cancelled="moving = false"
-      @before-leave="moving = true"
+      @before-enter="onBeforeEnter"
+      @enter="enterHook"
+      @after-enter="onAfterEnter"
+      @enter-cancelled="onEnterCancelled"
+      @before-leave="onBeforeLeave"
+      @leave="leaveHook"
       @after-leave="onAfterLeave"
-      @leave-cancelled="moving = false"
+      @leave-cancelled="onLeaveCancelled"
     >
       <section
         v-show="open"
@@ -292,11 +514,13 @@ function onAfterLeave() {
         :aria-labelledby="titleId"
         tabindex="-1"
         class="sheet safe-bottom screen-bottom pointer-events-auto fixed inset-x-0 z-50 mx-auto flex w-full max-w-(--size-max-content) flex-col rounded-t-sheet bg-surface-sheet shadow-sheet outline-none"
-        :class="followsKeyboard && 'follows-keyboard'"
+        :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full']"
         :style="panelStyle"
         :data-testid="testid"
         :data-moving="moving || undefined"
         :data-keyboard="keyboard > 0 || undefined"
+        :data-header-mode="standard ? resolvedHeaderMode : undefined"
+        :data-compact="(standard && compact) || undefined"
         v-on="handlers"
         @focusin="onFocusin"
       >
@@ -306,7 +530,32 @@ function onAfterLeave() {
              wide as the wider of Cancel and the action (each holds an invisible
              copy of the other), so the title stays centred and a long one wraps
              (more lines at large text, WCAG 1.4.4) instead of pushing Cancel aside. -->
-        <header
+        <template v-if="standard">
+          <div class="pointer-events-none" :class="resolvedHeaderMode === 'overlay' ? 'absolute inset-x-0 top-0 z-10' : 'relative shrink-0'">
+            <UiSheetHeader
+              ref="headerComponent"
+              :testid="testid"
+              :title="title"
+              :heading-id="titleId"
+              :show-title="showTitle"
+              :compact="compact"
+              :tone="headerTone"
+              :close-label="closeLabel"
+              :action="action"
+              :action-disabled="actionDisabled"
+              :action-busy="actionBusy"
+              :back="back"
+              @close="close"
+              @action="emit('action')"
+              @back="emit('back')"
+            >
+              <template v-for="(_, name) in forwardedSlots" :key="name" #[name]>
+                <slot :name="name" />
+              </template>
+            </UiSheetHeader>
+          </div>
+        </template>
+        <header v-else ref="legacyHeader"
           class="relative box-content grid min-h-(--size-touch) shrink-0 touch-none grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-sm px-ml pt-md"
         >
           <span
@@ -355,7 +604,8 @@ function onAfterLeave() {
         <div
           ref="body"
           data-sheet-body
-          class="body min-h-0 flex-1 overflow-y-auto overscroll-contain px-ml pt-md pb-md"
+          class="body min-h-0 flex-1 overflow-y-auto overscroll-contain px-ml pb-md"
+          :class="standard && resolvedHeaderMode === 'overlay' ? 'pt-0' : 'pt-md'"
           :role="scrollable ? 'region' : undefined"
           :aria-labelledby="scrollable ? titleId : undefined"
           :tabindex="scrollable ? 0 : undefined"
@@ -380,6 +630,14 @@ function onAfterLeave() {
     calc(var(--sheet-room, 100dvh) - var(--bar-top) - var(--spacing-sm))
   );
   transition: transform var(--duration-sheet) var(--ease-sheet);
+}
+
+/* Near-full height (`size: 'full'`): the same ceiling as max-height, filled. */
+.sheet-full {
+  height: min(
+    calc(100dvh - var(--bar-top) - var(--spacing-sm) - var(--sheet-lift, 0px)),
+    calc(var(--sheet-room, 100dvh) - var(--bar-top) - var(--spacing-sm))
+  );
 }
 
 /* iOS 26's form accessory bar (‹ › ✓, a pill over the keyboard) is outside the visual viewport and

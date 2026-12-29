@@ -2,6 +2,8 @@
 // toolbar's "ui.text: German sample" lays it over the English defaults of `app.config.ts`.
 export const GERMAN = {
   cancel: 'Abbrechen',
+  close: 'Schließen',
+  sheet: 'Dialog',
   offline: 'Offline',
   etAl: 'u. a.',
   more: 'Mehr',
