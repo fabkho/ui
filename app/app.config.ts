@@ -28,9 +28,19 @@ export default defineAppConfig({
      * Empty here: the layer's drawings are the default.
      */
     icons: {} as Record<string, string>,
+    /**
+     * `UiSheet`: which header every sheet uses. `legacy` (the default) keeps the text Cancel/Done row;
+     * `fixed` and `overlay` force the standard round-close `UiSheetHeader` (above the body, or over it).
+     * An app switches its sheets here; one sheet opts in with `headerMode`.
+     */
+    sheet: { headerMode: 'legacy' as 'legacy' | 'fixed' | 'overlay' },
     text: {
       /** A sheet's and a dialog's way out. */
       cancel: 'Cancel',
+      /** A sheet's standard round close button's name (`UiSheetHeader`). */
+      close: 'Close',
+      /** A sheet's dialog name when it has no title yet (empty or still loading). */
+      sheet: 'Sheet',
       /** A button that writes, while the device has no connection (UiButton `offline`). */
       offline: 'Offline',
       /** After the first author when a cover names fewer than all of them. */
