@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/fabkho/ui/compare/v0.19.0...v0.19.1) (2027-01-01)
+
+
+### Fixes
+
+* **ui:** keep Checkbox ticks, sheet row taps and disabled dim ([#80](https://github.com/fabkho/ui/issues/80)) ([60a9141](https://github.com/fabkho/ui/commit/60a91413d02b1de11d5ba11b441846ffcd6a886d))
+
 ## [0.19.0](https://github.com/fabkho/ui/compare/v0.18.0...v0.19.0) (2027-01-01)
 
 
