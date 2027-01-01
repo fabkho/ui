@@ -31,8 +31,12 @@
     "build-storybook": "storybook build -o storybook-static"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "4.5.2",
+    "@hugeicons/vue": "1.0.9",
     "@iconify-json/lucide": "1.2.168",
     "@nuxt/icon": "2.6.5",
+    "@vueuse/core": "15.1.0",
+    "motion-v": "2.15.0",
     "thumbhash": "0.1.1"
   },
   "peerDependencies": {
