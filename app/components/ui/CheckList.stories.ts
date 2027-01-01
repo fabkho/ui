@@ -36,7 +36,16 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 
 /** Some chosen, with sublabels. */
-export const Chosen: Story = { args: { modelValue: ['ida', 'clara'] } }
+export const Chosen: Story = {
+  args: { modelValue: ['ida', 'clara'] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('checkbox', { name: /Ida/ })).toBeChecked()
+    await expect(canvas.getByRole('checkbox', { name: /Clara/ })).toBeChecked()
+    await expect(canvas.getByRole('checkbox', { name: /José/ })).not.toBeChecked()
+    expect(canvasElement.querySelector('.rule')).toBeNull()
+  },
+}
 
 /** The `face` slot gets the option: here `UiAvatar`, or `UiAvatarStack`, the app's own avatar. Decoration: the name is the label. */
 export const WithFaces: Story = {
@@ -133,3 +142,15 @@ export const Keyboard: Story = {
 export const German: Story = { args: { min: 2, modelValue: ['ida'] }, globals: { locale: 'de' } }
 export const Night: Story = { args: { modelValue: ['ida', 'clara'], min: 3 }, globals: { theme: 'night' } }
 export const NightFaces: Story = { ...WithFaces, globals: { theme: 'night' } }
+
+/** Reduce Motion: the check still ticks at once and the count still follows. */
+export const ReducedMotion: Story = {
+  args: { modelValue: ['ida'] },
+  globals: { motion: 'reduce' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('checkbox', { name: /Clara/ }))
+    await expect(canvas.getByRole('checkbox', { name: /Clara/ })).toBeChecked()
+    await expect(canvas.getByRole('status')).toHaveTextContent('2 selected')
+  },
+}

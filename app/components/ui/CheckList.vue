@@ -91,6 +91,7 @@ function set(id: string, on: boolean) {
     <ul class="m-0 flex list-none flex-col p-0">
       <li v-for="option in shown" :key="option.id">
         <UiCheckbox
+          strike="none"
           :model-value="model.includes(option.id)"
           :center="!!$slots.face"
           :disabled="full && !model.includes(option.id)"
