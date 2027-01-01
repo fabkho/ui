@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/fabkho/ui/compare/v0.18.0...v0.19.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** add Vue Bits SpringCheck, PulseHeart and BellToggle controls ([#78](https://github.com/fabkho/ui/issues/78)) ([ca60d7f](https://github.com/fabkho/ui/commit/ca60d7fba01ba37e19573f61e06cbd0482005533))
+
 ## [0.18.0](https://github.com/fabkho/ui/compare/v0.17.0...v0.18.0) (2027-01-01)
 
 
