@@ -71,6 +71,16 @@ export const OWN_VARIABLES = [
   '--sc-row',
   '--sc-rule',
   '--sc-origin',
+  // UiSlideCommit (Vue Bits SlideCommit): its own knobs (--sc-ink, --sc-radius and --sc-font are shared by name above).
+  '--sc-track',
+  '--sc-ok',
+  '--sc-no',
+  '--sc-on-ink',
+  '--sc-on-ok',
+  '--sc-on-no',
+  '--sc-grip-r',
+  '--sc-pad',
+  '--sc-width',
   // UiPulseHeart (Vue Bits PulseHeart): its own knobs.
   '--ph-size',
   '--ph-corner',
