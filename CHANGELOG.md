@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/fabkho/ui/compare/v0.19.1...v0.20.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** sheet unification, toast, intro/code input and shared gaps (0.20) ([#82](https://github.com/fabkho/ui/issues/82)) ([2420dee](https://github.com/fabkho/ui/commit/2420dee091de11e80dd11ae0027ff01c6cc656ac))
+
 ## [0.19.1](https://github.com/fabkho/ui/compare/v0.19.0...v0.19.1) (2027-01-01)
 
 
