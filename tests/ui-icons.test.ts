@@ -71,6 +71,11 @@ describe('the icon set', () => {
     }
   })
 
+  it('draws the sort glyph for Collections from Lucide', () => {
+    expect(lucideIconId('sort')).toBe('lucide:arrow-up-down')
+    expect(listed).toContain('sort')
+  })
+
   it('lets an app draw a name itself through ui.icons, before the layer drawing', () => {
     expect(icon).toContain('v-if="override"')
     expect(icon).toContain('useAppConfig().ui')
