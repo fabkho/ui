@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/fabkho/ui/compare/v0.20.0...v0.21.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** add UiSlideCommit (Vue Bits SlideCommit) ([#84](https://github.com/fabkho/ui/issues/84)) ([3cead0a](https://github.com/fabkho/ui/commit/3cead0a4de00c2326568fb03560e3f6d6e1cd08c))
+
 ## [0.20.0](https://github.com/fabkho/ui/compare/v0.19.1...v0.20.0) (2027-01-01)
 
 
