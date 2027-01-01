@@ -4,6 +4,7 @@ export type IconName =
   | 'home'
   | 'library'
   | 'search'
+  | 'sort'
   | 'back'
   | 'plus'
   | 'minus'

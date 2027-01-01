@@ -4,7 +4,7 @@ import UiIcon, { type IconName } from './Icon.vue'
 
 /** Every `IconName`, in the order of the union in Icon.vue. */
 const NAMES: IconName[] = [
-  'home', 'library', 'search', 'back', 'plus', 'minus', 'more', 'close', 'check', 'grip', 'chevron', 'down', 'calendar', 'lock',
+  'home', 'library', 'search', 'sort', 'back', 'plus', 'minus', 'more', 'close', 'check', 'grip', 'chevron', 'down', 'calendar', 'lock',
   'mail', 'repeat', 'slash', 'stack', 'globe', 'pencil', 'flag', 'arrow', 'sun', 'moon', 'signOut', 'trash', 'offline', 'sync',
   'import', 'camera', 'torch', 'ebook', 'read', 'contents', 'translate', 'define', 'copy', 'leading0', 'leading1', 'leading2',
   'leading3', 'margins0', 'margins1', 'margins2', 'margins3', 'map', 'people', 'chat', 'orga', 'person', 'gear', 'send', 'eyeOff',

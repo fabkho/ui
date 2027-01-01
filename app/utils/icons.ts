@@ -8,6 +8,7 @@ export const lucideIcons = {
   home: 'house',
   library: 'library',
   search: 'search',
+  sort: 'arrow-up-down',
   back: 'chevron-left',
   plus: 'plus',
   minus: 'minus',
