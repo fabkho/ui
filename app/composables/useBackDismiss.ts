@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { RouteLocationNormalized, Router, RouterHistory } from 'vue-router'
 import {
+  createDocumentToken,
   inheritLayerHref,
   isLiveLayerMarker,
   isUntrustedLayerMarker,
@@ -115,10 +116,7 @@ let listening = false
 let watchdog: ReturnType<typeof setTimeout> | undefined
 
 /** Per-document stack token (never serialized beyond its own history markers). */
-const docToken =
-  typeof globalThis.crypto !== 'undefined' && 'randomUUID' in globalThis.crypto
-    ? globalThis.crypto.randomUUID()
-    : `ui-${Date.now()}-${Math.random().toString(36).slice(2)}`
+const docToken = createDocumentToken()
 /** Expected address per live layer level (1-based; index 0 is layer 1). */
 const expectedHrefs: (string | undefined)[] = []
 /** Stepping over stale markers from an older document, one entry at a time. */

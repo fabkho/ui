@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
-import { expect, waitFor } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import UiSearchPalette from './SearchPalette.vue'
 import UiButton from './Button.vue'
 import UiIcon from './Icon.vue'
@@ -189,3 +189,56 @@ export const Inline: Story = { args: { inline: true }, render: renderInline(fals
 
 /** Open: the same card, its answers out above the field; the page behind it keeps its pixels. */
 export const InlineOpen: Story = { args: { inline: true, query: 'le guin' }, render: renderInline(true) }
+
+/**
+ * A tap aimed at the card while its transform transition is in flight (riding the keyboard, springing back from a
+ * swipe) is swallowed before it reaches a control, and the keyboard keeps its field; once the card stands, the same
+ * tap picks the row. The guard lives in the base palette, not in an app.
+ */
+export const MovingCardSwallowsTaps: Story = {
+  args: { query: 'le guin', testid: 'moving' },
+  render: args => ({
+    components: { UiSearchPalette },
+    setup() {
+      const open = ref(true)
+      const query = ref<string>(args.query ?? '')
+      const taps = ref(0)
+      return { args, open, query, taps }
+    },
+    template: `
+      <div class="flex min-h-[520px] items-center justify-center bg-surface">
+        <UiSearchPalette v-bind="args" v-model:open="open" v-model:query="query">
+          <div class="py-xs">
+            <button type="button" data-testid="moving.row" class="flex min-h-(--size-touch) w-full items-center px-inset text-left text-body" @click="taps++">Pick row</button>
+          </div>
+        </UiSearchPalette>
+        <output data-testid="moving.taps">{{ taps }}</output>
+      </div>`,
+  }),
+  play: async () => {
+    await settled({ open: true })
+    const body = within(document.body)
+    const palette = await body.findByTestId('movingPalette')
+    const input = await body.findByTestId('movingQuery')
+    const row = await body.findByTestId('moving.row')
+    input.focus()
+    await expect(input).toHaveFocus()
+    // The card starts a transform transition (keyboard lift / swipe settle): its taps are no taps.
+    palette.dispatchEvent(new TransitionEvent('transitionrun', { propertyName: 'transform', bubbles: true }))
+    await expect(palette).toHaveAttribute('data-moving')
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true })
+    row.dispatchEvent(down)
+    await expect(down.defaultPrevented).toBe(true)
+    await userEvent.click(row)
+    await expect(body.getByTestId('moving.taps')).toHaveTextContent('0')
+    await expect(input).toHaveFocus()
+    // Keyboard input still reaches the field while the card moves.
+    await userEvent.type(input, 'x')
+    await expect(input).toHaveValue('le guinx')
+    // Once the transition has ended the card is still, and a tap picks the row.
+    palette.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'transform', bubbles: true }))
+    await expect(palette).not.toHaveAttribute('data-moving')
+    await userEvent.click(row)
+    await expect(body.getByTestId('moving.taps')).toHaveTextContent('1')
+  },
+}
