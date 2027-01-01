@@ -88,6 +88,8 @@ export const lucideIcons = {
   paperback: 'notebook',
   tablet: 'tablet',
   audiobook: 'headphones',
+  phone: 'phone',
+  bellOff: 'bell-off',
 } as const
 
 /** The names the layer still draws itself (`UiIcon.vue`): the reader's line and margin steps, tight to airy. */

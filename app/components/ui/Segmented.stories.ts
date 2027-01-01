@@ -88,6 +88,54 @@ export const IconOptions: Story = {
   }),
 }
 
+const COUNTED = [
+  { value: 'all', label: 'All', count: 12 },
+  { value: 'open', label: 'Open', count: 4 },
+  { value: 'done', label: 'Done', count: 0 },
+]
+
+/** An optional `count` on each option sits after its label in figures at the meta size (0 is shown); without an `option` slot the accessible name includes it. */
+export const WithCounts: Story = {
+  args: { label: 'Messages', modelValue: 'open', options: COUNTED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [all, open, done] = canvas.getAllByRole('radio')
+    await expect(all).toHaveTextContent(/All\s*12/)
+    await expect(all).toHaveAccessibleName(/All\s*12/)
+    await expect(open).toHaveTextContent(/Open\s*4/)
+    await expect(open).toHaveAccessibleName(/Open\s*4/)
+    await expect(done).toHaveTextContent(/Done\s*0/)
+    await expect(done).toHaveAccessibleName(/Done\s*0/)
+  },
+}
+
+/** With an `option` slot, `option.label` stays the accessible name and the slot receives the option, count included. */
+export const CountsWithSlot: Story = {
+  args: { label: 'Library', modelValue: 'read', options: [{ value: 'all', label: 'All', count: 12 }, { value: 'read', label: 'Read', count: 9 }] },
+  render: args => ({
+    components: { UiSegmented },
+    setup() {
+      const value = ref(args.modelValue)
+      return { args, value }
+    },
+    template: `
+      <div class="w-(--size-menu)">
+        <UiSegmented v-bind="args" v-model="value">
+          <template #option="{ option }">
+            <span class="truncate">{{ option.label }}</span>
+            <span v-if="option.count !== undefined" class="figures text-meta text-ink-faint">{{ option.count }}</span>
+          </template>
+        </UiSegmented>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const read = canvas.getByRole('radio', { name: 'Read' })
+    await expect(read).toHaveAccessibleName('Read')
+    await expect(read).toHaveTextContent(/Read\s*9/)
+  },
+}
+
 export const Night: Story = { globals: { theme: 'night' } }
 
 /**

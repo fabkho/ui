@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
+import { expect, fireEvent, within } from 'storybook/test'
+import { ref } from 'vue'
 import UiIcon from './Icon.vue'
 import UiRow from './Row.vue'
 import UiRowGroup from './RowGroup.vue'
@@ -62,6 +64,110 @@ export const Slots: Story = {
         </UiRow>
       </UiRowGroup>`,
   }),
+}
+
+/** A second line under the label (`sub` or the `sub` slot) in figures at the meta size; long sub text truncates. */
+export const SubLine: Story = {
+  args: { label: 'Lake walk', sub: 'Guided walk along the lake · 90 min', icon: 'calendar', value: '11:00' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Lake walk')).toHaveClass('block', 'text-body')
+    await expect(canvas.getByText('Guided walk along the lake · 90 min')).toHaveClass('block', 'truncate', 'figures', 'text-meta', 'text-ink-faint')
+    await expect(canvas.getByText('11:00')).toBeVisible()
+    expect(canvasElement.querySelector('.ui-row > .min-w-0.flex-1')).not.toBeNull()
+  },
+}
+
+/** The `sub` slot draws the second line instead of the `sub` prop. */
+export const SubLineSlot: Story = {
+  args: { label: 'Dinner', sub: 'Not shown', icon: 'calendar', value: '19:30' },
+  render: args => ({
+    components: { UiRow, UiRowGroup },
+    setup: () => ({ args }),
+    template: `
+      <UiRowGroup class="max-w-(--size-menu)">
+        <UiRow v-bind="args">
+          <template #sub><span class="text-ink-muted">By the lake</span></template>
+        </UiRow>
+      </UiRowGroup>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('By the lake')).toBeVisible()
+    await expect(canvas.queryByText('Not shown')).toBeNull()
+  },
+}
+
+/** Long German title, sub line and value: the sub line truncates while the title stays readable. */
+export const SubLineGermanLong: Story = {
+  args: {
+    label: 'Geführte Wanderung am Seeufer',
+    sub: 'Mit Picknickpause und Bootsfahrt über den See · 150 Minuten',
+    icon: 'calendar',
+    value: '11:00',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Geführte Wanderung am Seeufer')).toBeVisible()
+    const sub = canvas.getByText('Mit Picknickpause und Bootsfahrt über den See · 150 Minuten')
+    await expect(sub).toBeVisible()
+    expect(sub.scrollWidth).toBeGreaterThan(sub.clientWidth)
+  },
+}
+
+/** `disabled` dims the row and makes it inert: a disabled button takes no click and no hover. */
+export const Disabled: Story = {
+  args: { label: 'Notifications', value: 'On', icon: 'bell', as: 'button', disabled: true, 'data-testid': 'notifications' } as object,
+  render: args => ({
+    components: { UiRow, UiRowGroup },
+    setup() {
+      const clicks = ref(0)
+      return { args, clicks }
+    },
+    template: `
+      <UiRowGroup class="max-w-(--size-menu)">
+        <UiRow v-bind="args" @click="clicks++" />
+      </UiRowGroup>
+      <p class="mt-sm text-caption" data-testid="clicks">{{ clicks }}</p>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const row = canvas.getByTestId('notifications')
+    await expect(row).toBeDisabled()
+    await expect(row).toHaveAttribute('aria-disabled', 'true')
+    await expect(row).toHaveClass('pointer-events-none', 'opacity-60')
+    await expect(row).not.toHaveClass('not-disabled:hover:bg-fill')
+    fireEvent.click(row)
+    await expect(canvas.getByTestId('clicks')).toHaveTextContent('0')
+  },
+}
+
+/** A disabled link (an `a`, or a `to` NuxtLink) stays named to assistive tech (`aria-disabled`) but takes no click, tab stop or navigation. */
+export const DisabledLink: Story = {
+  render: () => ({
+    components: { UiRow, UiRowGroup },
+    template: `
+      <UiRowGroup class="max-w-(--size-menu)">
+        <UiRow as="a" href="#after" label="House rules" sub="External link" icon="doc" chevron disabled data-testid="rules" />
+        <UiRow :to="{ path: '/', hash: '#after' }" label="Settings" icon="gear" chevron disabled data-testid="settings-link" />
+      </UiRowGroup>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const rules = canvas.getByTestId('rules')
+    const settings = canvas.getByTestId('settings-link')
+    const before = window.location.href
+    for (const link of [rules, settings]) {
+      await expect(link).toHaveAttribute('aria-disabled', 'true')
+      await expect(link).toHaveAttribute('tabindex', '-1')
+      await expect(link).toHaveClass('pointer-events-none', 'opacity-60')
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+      link.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await expect(window.location.href).toBe(before)
+  },
 }
 
 export const Night: Story = { globals: { theme: 'night' }, args: { icon: 'globe', chevron: true } }

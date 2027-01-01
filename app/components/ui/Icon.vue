@@ -94,6 +94,8 @@ export type IconName =
   | 'paperback'
   | 'tablet'
   | 'audiobook'
+  | 'phone'
+  | 'bellOff'
 </script>
 
 <script setup lang="ts">

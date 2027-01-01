@@ -18,10 +18,15 @@
 // `disabled` (added for Bookretreats): the whole group is dimmed and takes no taps, while
 // something it started is under way.
 // A `v-model` that matches no option (added for Bookretreats) lights none: a choice not made yet.
+// An optional `count` on an option sits after its label in figures in the default face
+// (0 included; without an `option` slot the accessible name includes it; with the slot,
+// `option.label` stays the name and the slot receives the option with its count).
 export interface SegmentedOption<V> {
   value: V
   /** What assistive tech says, and the face without a slot. */
   label: string
+  /** Optional trailing count in tabular figures, e.g. filter counts (0 is shown); shown after the label in the default face and passed to the `option` slot. */
+  count?: number | string
   /** The option's own `data-testid` (added for Bookretreats), instead of `<testid>.<value>`. */
   testid?: string
 }
@@ -40,7 +45,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 defineSlots<{
-  /** The face of an option (`{ option, selected }`); without it, the option's label. */
+  /** The face of an option (`{ option, selected }`); without it, the option's label and its count when given. */
   option?: (props: { option: SegmentedOption<T>; selected: boolean }) => unknown
 }>()
 
@@ -48,6 +53,11 @@ defineSlots<{
 const chosen = computed(() => props.options.findIndex((o) => o.value === model.value))
 const index = computed(() => Math.max(0, chosen.value))
 const buttons = useTemplateRef<HTMLButtonElement[]>('buttons')
+
+/** Whether an option shows a count: any number (0 included) or a non-empty string. */
+function hasCount(option: SegmentedOption<T>) {
+  return option.count !== undefined && option.count !== ''
+}
 
 function onKeydown(event: KeyboardEvent) {
   if (props.disabled) return
@@ -90,7 +100,10 @@ function onKeydown(event: KeyboardEvent) {
       :data-testid="option.testid ?? (testid ? `${testid}.${option.value}` : undefined)"
       @click="model = option.value"
     >
-      <slot name="option" :option="option" :selected="i === chosen">{{ option.label }}</slot>
+      <slot name="option" :option="option" :selected="i === chosen">
+        <span class="truncate">{{ option.label }}</span>
+        <span v-if="hasCount(option)" class="figures text-meta text-ink-faint">{{ option.count }}</span>
+      </slot>
     </button>
   </div>
 </template>

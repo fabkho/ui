@@ -8,8 +8,10 @@ import {
   useReducedMotion,
   type AnimationPlaybackControls,
 } from 'motion-v'
-import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useAttrs, watch, type CSSProperties } from 'vue'
 import { easingToken } from '../../utils/motion'
+
+defineOptions({ inheritAttrs: false })
 
 // The notifications toggle from Vue Bits' BellToggle: "Notify me" / "You'll be notified" in a
 // clipped pill whose width follows the longer label (measured with a ResizeObserver), the label
@@ -21,7 +23,11 @@ import { easingToken } from '../../utils/motion'
 // to the theme's tokens (`ink`/`fill-strong` off, `on-ink`/`ink` on, `error`/`on-ink` badge) and can
 // be overridden. Reduce Motion jumps the state and the clip without spring or ring; the label still
 // crossfades (instantly, with the layer's Reduce Motion rule). A `sm`/`md`/`lg` size scales the pill,
-// glyph and type; 44 px touch targets are the caller's to keep where a size is smaller.
+// glyph and type; size metrics (height, font, icon, padding, gap, radius, labels, badge, waves) are rem, so
+// they follow the root font size with defaults unchanged at 100 % (16 px); 44 px touch targets are the
+// caller's to keep where a size is smaller. Labels wrap inside the pill rather than being cut off on one
+// line. Attributes (`data-testid`, `id`, `aria-*`, listeners, …) go to the inner `<button>`; `class` and
+// `style` stay on the root wrapper.
 export type BellToggleSize = 'sm' | 'md' | 'lg'
 
 const props = withDefaults(
@@ -42,7 +48,7 @@ const props = withDefaults(
     onBackground?: string
     /** `sm`, `md` or `lg`. Default: `md`. */
     size?: BellToggleSize
-    /** Pill corner radius in px. Default: 22. */
+    /** Pill corner radius in px at 100 % (rendered in rem). Default: 22. */
     radius?: number
     /** Ring swing amplitude in degrees. Default: 17. */
     ringAmplitude?: number
@@ -111,6 +117,13 @@ const props = withDefaults(
 
 const emit = defineEmits<{ change: [pressed: boolean] }>()
 
+// `useAttrs` is a shallow-reactive object; the computed re-reads it when the fallthrough attrs change.
+const attrs = useAttrs()
+// `class` and `style` stay on the root wrapper; everything else falls through to the inner button.
+const buttonAttrs = computed(() => {
+  const { class: _class, style: _style, ...rest } = attrs
+  return rest
+})
 const SPRING_UI = { type: 'spring' as const, duration: 0.3, bounce: 0 }
 const WARP = 0.6
 const SIZES: Record<string, [number, number, number, number, number]> = {
@@ -118,6 +131,8 @@ const SIZES: Record<string, [number, number, number, number, number]> = {
   md: [44, 13.5, 16, 19, 9],
   lg: [52, 15, 18, 23, 10],
 }
+/** Converts a px metric to rem at the 16 px base, so the pill follows the root font size. */
+const rem = (px: number) => `${px / 16}rem`
 const WOBBLE = { amplitude: 0.4, passes: 3, duration: 420 }
 const BELL_BODY = 'M6 16.5V10a6 6 0 0 1 12 0v6.5l1.6 2.3H4.4L6 16.5z'
 
@@ -292,14 +307,14 @@ const rootStyle = computed(
       '--bt-on-bg': props.onBackground,
       '--bt-badge': props.badgeColor,
       '--bt-badge-ink': props.badgeTextColor,
-      '--bt-radius': `${props.radius}px`,
+      '--bt-radius': rem(props.radius),
       '--bt-fade': `${props.crossfadeMs}ms`,
       '--bt-pivot': `${props.ringPivot}%`,
-      '--bt-h': `${sizeValues.value[0]}px`,
-      '--bt-fs': `${sizeValues.value[1]}px`,
-      '--bt-icon': `${sizeValues.value[2]}px`,
-      '--bt-px': `${sizeValues.value[3]}px`,
-      '--bt-gap': `${sizeValues.value[4]}px`,
+      '--bt-h': rem(sizeValues.value[0]),
+      '--bt-fs': rem(sizeValues.value[1]),
+      '--bt-icon': rem(sizeValues.value[2]),
+      '--bt-px': rem(sizeValues.value[3]),
+      '--bt-gap': rem(sizeValues.value[4]),
     }) as unknown as CSSProperties & Record<string, unknown>,
 )
 </script>
@@ -307,15 +322,16 @@ const rootStyle = computed(
 <template>
   <motion.span
     class="bell"
-    :class="className"
+    :class="[className, attrs.class]"
     :data-on="on ? 'true' : 'false'"
     :data-disabled="disabled ? '' : undefined"
     :data-pressed="pressed ? '' : undefined"
-    :style="rootStyle"
+    :style="[rootStyle, attrs.style]"
   >
     <button
       type="button"
       class="bell-button"
+      v-bind="buttonAttrs"
       :aria-pressed="on"
       :aria-label="accessibleName"
       :disabled="disabled"
@@ -375,7 +391,9 @@ const rootStyle = computed(
 .bell {
   position: relative;
   display: inline-grid;
-  grid-template-columns: max-content;
+  grid-template-columns: minmax(0, max-content);
+  max-width: 100%;
+  min-width: 0;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -396,9 +414,12 @@ const rootStyle = computed(
   grid-area: 1 / 1;
   align-items: center;
   gap: var(--bt-gap);
-  height: var(--bt-h);
+  box-sizing: border-box;
+  min-height: var(--bt-h);
+  max-width: 100%;
+  min-width: 0;
   margin: 0;
-  padding: 0 var(--bt-px);
+  padding: 0.125rem var(--bt-px);
   border: 0;
   border-radius: var(--bt-radius);
   background: var(--bt-bg);
@@ -408,7 +429,7 @@ const rootStyle = computed(
   font-weight: var(--font-weight-medium);
   line-height: 1;
   letter-spacing: 0.01em;
-  white-space: nowrap;
+  white-space: normal;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -473,9 +494,9 @@ const rootStyle = computed(
 
 .wave {
   position: absolute;
-  top: -3px;
-  width: 14px;
-  height: 14px;
+  top: -0.1875rem;
+  width: 0.875rem;
+  height: 0.875rem;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -484,33 +505,33 @@ const rootStyle = computed(
   pointer-events: none;
 }
 .wave-left {
-  right: calc(100% - 2px);
+  right: calc(100% - 0.125rem);
   transform-origin: bottom right;
 }
 .wave-right {
-  left: calc(100% - 2px);
+  left: calc(100% - 0.125rem);
   transform-origin: bottom left;
 }
 
 .badge {
   position: absolute;
-  top: -6px;
-  right: -7px;
+  top: -0.375rem;
+  right: -0.4375rem;
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
+  min-width: 0.875rem;
+  height: 0.875rem;
+  padding: 0 0.1875rem;
+  border-radius: 0.4375rem;
   background: var(--bt-badge);
   color: var(--bt-badge-ink);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: var(--font-weight-semibold);
   line-height: 1;
   pointer-events: none;
   opacity: 0;
-  transform: translateY(5px) scale(0.6);
+  transform: translateY(0.3125rem) scale(0.6);
   transition:
     transform var(--duration-quick) var(--ease-standard),
     opacity var(--duration-quick) var(--ease-standard);
@@ -533,20 +554,27 @@ const rootStyle = computed(
 @starting-style {
   .badge-count {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(0.3125rem);
   }
 }
 
 .labels {
   display: inline-grid;
-  grid-template-columns: max-content;
-  height: 18px;
-  line-height: 18px;
+  grid-template-columns: minmax(0, max-content);
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.125rem;
 }
 .label-off,
 .label-on {
   grid-area: 1 / 1;
   justify-self: start;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   opacity: 0;
   filter: blur(2px);
   transition:
