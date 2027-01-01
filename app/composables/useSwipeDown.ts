@@ -39,6 +39,9 @@ export interface SwipeDownOptions {
  * (`visualPosition`): elastic over-drag is bounded and damped visually, never fed to the release
  * math. `pose` rebases a claimed drag onto a CSS settle in flight so it continues from there.
  */
+/** Control and label targets whose own clicks/taps belong to the control, not to a sheet drag. */
+const IGNORED_POINTER_TARGETS = 'input, textarea, select, button, a, label, [contenteditable]:not([contenteditable="false"]), [data-no-swipe]'
+
 export function useSwipeDown(dismiss: (distance: number) => void, options: SwipeDownOptions = {}) {
   const offset = ref(options.rest?.() ?? 0)
   const raw = ref(offset.value)
@@ -123,7 +126,7 @@ export function useSwipeDown(dismiss: (distance: number) => void, options: Swipe
     // A finger is `useSheetTouch`'s: the browser would cancel its pointer as soon as it pans.
     if (event.pointerType === 'touch') return
     const target = event.target as HTMLElement | null
-    if (target?.closest('input, textarea, button, a, [data-no-swipe]')) return
+    if (target?.closest(IGNORED_POINTER_TARGETS)) return
     // Content scrolled down inside the element (a tall sheet): a downward drag
     // scrolls it back first, as on iOS, and never dismisses mid-scroll.
     for (let el = target; el && el !== event.currentTarget; el = el.parentElement) {

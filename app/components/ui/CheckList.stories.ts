@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import { ref } from 'vue'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import UiCheckList from './CheckList.vue'
 import UiAvatar from './Avatar.vue'
 import { PEOPLE } from '../../../.storybook/chat-fixtures'
@@ -80,12 +80,60 @@ export const Maximum: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('status')).toHaveTextContent('2 of 2 selected')
-    await expect(canvas.getByRole('checkbox', { name: /Clara/ })).toBeDisabled()
+    const clara = canvas.getByRole('checkbox', { name: /Clara/ })
+    const row = clara.closest('.ui-check') as HTMLElement
+    const words = row.querySelector('.word > span') as HTMLElement
+    await expect(clara).toBeDisabled()
+    await expect(row).toHaveAttribute('data-disabled')
+    // One dim level only: the row's disabled opacity, not the slot dimmed again inside it.
+    expect(getComputedStyle(row).opacity).toBe('0.5')
+    expect(getComputedStyle(words).opacity).toBe('1')
     await userEvent.click(canvas.getByRole('checkbox', { name: /Ida/ }))
     await expect(canvas.getByRole('checkbox', { name: /Clara/ })).toBeEnabled()
     await expect(canvas.getByRole('status')).toHaveTextContent('1 of 2 selected')
+    expect(getComputedStyle(row).opacity).toBe('1')
   },
 }
+
+/** The `max` disabled rows in the night theme: still dimmed once, clearly disabled and legible. */
+export const NightMaximum: Story = { ...Maximum, globals: { theme: 'night' } }
+
+/**
+ * Ticking several rows and re-filtering keeps every checked row drawn. Each choice and filter
+ * keystroke re-renders the parent, so a stale checkbox style would reset the earlier ticks.
+ */
+export const MultipleTicksAndFilter: Story = {
+  globals: { motion: 'reduce' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const filter = canvas.getByRole('searchbox', { name: 'Filter' })
+    const fillOf = (box: HTMLElement) => box.closest('.ui-check')!.querySelector('.fill') as HTMLElement
+    const ida = canvas.getByRole('checkbox', { name: /Ida/ })
+    const clara = canvas.getByRole('checkbox', { name: /Clara/ })
+
+    await userEvent.click(ida)
+    await waitFor(() => expect(fillOf(ida).style.transform).toBe('scale(1)'))
+    await userEvent.click(clara)
+    await expect(ida).toBeChecked()
+    await expect(clara).toBeChecked()
+    await waitFor(() => {
+      expect(fillOf(ida).style.transform).toBe('scale(1)')
+      expect(fillOf(clara).style.transform).toBe('scale(1)')
+    })
+
+    await userEvent.type(filter, 'ida')
+    await waitFor(() => expect(fillOf(canvas.getByRole('checkbox', { name: /Ida/ })).style.transform).toBe('scale(1)'))
+    await userEvent.clear(filter)
+    await expect(canvas.getByRole('status')).toHaveTextContent('2 selected')
+    await waitFor(() => {
+      expect(fillOf(canvas.getByRole('checkbox', { name: /Ida/ })).style.transform).toBe('scale(1)')
+      expect(fillOf(canvas.getByRole('checkbox', { name: /Clara/ })).style.transform).toBe('scale(1)')
+    })
+  },
+}
+
+/** The multi-tick and filter re-render regression in the night theme. */
+export const NightMultipleTicksAndFilter: Story = { ...MultipleTicksAndFilter, globals: { theme: 'night', motion: 'reduce' } }
 
 /** The filter hides rows (case and accents ignored); the choice stays, and the count counts all of it. */
 export const Filtered: Story = {

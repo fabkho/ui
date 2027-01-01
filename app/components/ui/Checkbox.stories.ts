@@ -139,6 +139,56 @@ export const Controlled: Story = {
   },
 }
 
+/**
+ * A parent re-render must not reset a ticked row back to the unchecked drawing: ticking a sibling
+ * or typing in another field re-patches the slot, and the current tick stays visible.
+ */
+export const ParentRerender: Story = {
+  globals: { motion: 'reduce' },
+  render: () => ({
+    components: { UiCheckbox },
+    setup: () => ({ first: ref(false), second: ref(false), query: ref('') }),
+    template: `
+      <div class="flex flex-col items-start gap-sm">
+        <UiCheckbox v-model="first">First choice <span data-testid="first-note">{{ second ? 'second on' : 'second off' }} {{ query }}</span></UiCheckbox>
+        <UiCheckbox v-model="second">Second choice</UiCheckbox>
+        <input v-model="query" type="search" aria-label="Filter" autocomplete="off" class="border-b bg-transparent text-input text-ink" />
+        <span data-testid="typed">{{ query.length }} typed</span>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const first = canvas.getByRole('checkbox', { name: /First choice/ })
+    const second = canvas.getByRole('checkbox', { name: 'Second choice' })
+    const rowOf = (box: HTMLElement) => box.closest('.ui-check') as HTMLElement
+    const fillOf = (box: HTMLElement) => rowOf(box).querySelector('.fill') as HTMLElement
+    const tickOf = (box: HTMLElement) => rowOf(box).querySelector('.tick path') as SVGPathElement
+    const ruleOf = (box: HTMLElement) => rowOf(box).querySelector('.rule') as HTMLElement
+    const boxOf = (box: HTMLElement) => rowOf(box).querySelector('.box') as HTMLElement
+
+    await userEvent.click(first)
+    await waitFor(() => expect(fillOf(first).style.transform).toBe('scale(1)'))
+    await userEvent.click(second)
+    await expect(first).toBeChecked()
+    await expect(second).toBeChecked()
+    await waitFor(() => {
+      expect(fillOf(first).style.transform).toBe('scale(1)')
+      expect(boxOf(first).style.transform).toBe('scale(1)')
+      expect(Number.parseFloat(tickOf(first).style.strokeDashoffset)).toBe(0)
+      expect(ruleOf(first).style.transform).toBe('scaleX(1)')
+    })
+
+    await userEvent.type(canvas.getByRole('searchbox', { name: 'Filter' }), 'a')
+    await waitFor(() => {
+      expect(fillOf(first).style.transform).toBe('scale(1)')
+      expect(fillOf(second).style.transform).toBe('scale(1)')
+    })
+  },
+}
+
+/** The re-render regression in the night theme. */
+export const NightParentRerender: Story = { ...ParentRerender, globals: { theme: 'night', motion: 'reduce' } }
+
 /** Keyboard: Tab reaches the checkbox, Space ticks it and Enter ticks it back. */
 export const Keyboard: Story = {
   render: () => ({

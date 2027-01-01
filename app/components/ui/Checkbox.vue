@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { animate, motionValue, useReducedMotion, type AnimationPlaybackControls } from 'motion-v'
-import { computed, onMounted, onUnmounted, ref, watch, watchPostEffect, type CSSProperties } from 'vue'
+import { computed, onMounted, onUnmounted, onUpdated, ref, watch, watchPostEffect, type CSSProperties } from 'vue'
 
 // A consent or a choice that is ticked (added for Bookretreats; the check of Libellus' import
 // shelves as a component), now with the Vue Bits SpringCheck motion: the fill swells from the
@@ -121,6 +121,10 @@ const pressed = ref(false)
 
 // The first render (server or client) already shows the state the model is in; after that the
 // fill, tick, word and rule follow the spring by hand so the swell never waits on a render.
+// The template's `initial` styles only seed SSR and the first paint. A parent re-render patches
+// those stale setup-time values back over the imperative DOM, so `onUpdated(write)` puts the
+// current spring readings back after every update (including while the parent re-renders with
+// the model unchanged).
 const initial = readings(on.value ? 1 : 0, props.doneOpacity, props.strikeLag)
 
 const write = () => {
@@ -137,6 +141,7 @@ onMounted(() => {
   off = t.on('change', write)
   write()
 })
+onUpdated(write)
 onUnmounted(() => {
   off?.()
   controls?.stop()
@@ -227,6 +232,7 @@ const cssVars = computed(() => {
     @pointerup="handlePointerUp"
     @pointercancel="handlePointerCancel"
     @pointerleave="handlePointerCancel"
+    data-no-swipe
   >
     <span class="box-wrap">
       <input

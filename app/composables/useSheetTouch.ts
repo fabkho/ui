@@ -24,7 +24,7 @@ export interface SheetTouchOptions {
 }
 
 /** Touches that belong to the field or the control under the finger, not to the sheet. */
-const OWN_TOUCH = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-no-swipe]'
+const OWN_TOUCH = 'input, textarea, select, label, [contenteditable]:not([contenteditable="false"]), [data-no-swipe]'
 
 /**
  * The element's own scroll as the pure rules read it. `reversed` can be handed in: a gesture reads it
