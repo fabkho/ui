@@ -448,8 +448,16 @@ export const LongLabels: Story = {
     const error = root.querySelector('.sc-error') as HTMLElement
     expect(fitsTheScreen()).toBe(true)
     expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(320)
-    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1)
-    expect(error.scrollWidth).toBeLessThanOrEqual(error.clientWidth + 1)
+    const trackRect = canvas.getByTestId('slideCommit.track').getBoundingClientRect()
+    for (const el of [label, error]) {
+      const rect = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      expect(rect.left).toBeGreaterThanOrEqual(trackRect.left)
+      expect(rect.right).toBeLessThanOrEqual(trackRect.right)
+      expect(style.whiteSpace).toBe('nowrap')
+      expect(style.textOverflow).toBe('ellipsis')
+      expect(style.overflow).toBe('hidden')
+    }
     await dragToEnd(canvasElement)
     await expect(root).toHaveAttribute('data-phase', 'pending')
     await expect(canvas.getByTestId('slideCommit.status')).toHaveTextContent('Wird gespeichert …')
