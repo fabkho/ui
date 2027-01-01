@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import { expect, userEvent, within } from 'storybook/test'
+import { fitsTheScreen } from '../../../.storybook/large-text'
 import UiSheetHeader from './SheetHeader.vue'
 import UiRoundButton from './RoundButton.vue'
 
@@ -28,7 +29,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The standard bottom-sheet header: round close (✕) left, centred title (truncated, or visually hidden while still naming the dialog), compact primary action or grouped icon pill right, optional separate back step for wizards. Its frame, close control and heading are fixed; `#title` and `#actions` customise contents only.',
+          'The standard bottom-sheet header. `centered` (default): round close (✕) left, centred title (truncated, or visually hidden while still naming the dialog), compact primary action or grouped icon pill right, optional separate back step for wizards. `title` (Friends style): transparent header with no hairline, left 24/27 wrapping title with an optional subtitle caption beneath it, round ✕ top right (32 px solid face in a 44 px hit box), with `back`/`action`/`#actions` trailing before the ✕. Every control carries `data-no-swipe`; `#title`, `#subtitle` and `#actions` customise contents only.',
       },
     },
   },
@@ -209,4 +210,210 @@ export const German: Story = {
 export const Night: Story = {
   args: { title: 'Reading goal', action: 'Save' },
   globals: { theme: 'night' },
+}
+
+
+// ------------------------------------------------- the Friends title layout (0.20)
+
+/**
+ * `headerLayout: 'title'`: the Friends style — transparent header, no hairline, left 24/27 weight-500
+ * wrapping title, subtitle as a sibling caption under the heading, round ✕ top right (32 px solid face
+ * inside a 44 px hit box), grabber at the Friends offset. The heading's accessible name is the title only.
+ */
+export const TitleLayout: Story = {
+  args: { title: 'Following', subtitle: 'Ida', headerLayout: 'title', testid: 'friendHeader' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const header = canvas.getByTestId('friendHeader.header')
+    const frame = header.parentElement!
+    const heading = canvas.getByRole('heading', { name: 'Following' })
+    const subtitle = canvas.getByTestId('friendHeader.subtitle')
+    const close = canvas.getByTestId('friendHeader.close')
+    const face = close.querySelector('.round') as HTMLElement
+    const grabber = header.querySelector('span[aria-hidden="true"]') as HTMLElement
+    const frameBox = frame.getBoundingClientRect()
+    const headingBox = heading.getBoundingClientRect()
+    const closeBox = close.getBoundingClientRect()
+    const headingStyle = getComputedStyle(heading)
+    const closeStyle = getComputedStyle(close)
+    expect(header).toHaveAttribute('data-layout', 'title')
+    expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(canvasElement.querySelector('.rule')).toBeNull()
+    expect(Number.parseFloat(getComputedStyle(grabber).top)).toBeCloseTo(9, 0)
+    // Heading: left, 24/27, weight 500, tracking <= -0.5, wrapping anywhere. Subtitle is its sibling.
+    expect(Number.parseFloat(headingStyle.fontSize)).toBe(24)
+    expect(Number.parseFloat(headingStyle.lineHeight)).toBe(27)
+    expect(Number.parseFloat(headingStyle.fontWeight)).toBe(500)
+    expect(Number.parseFloat(headingStyle.letterSpacing)).toBeLessThanOrEqual(-0.5)
+    expect(headingStyle.textAlign).toBe('start')
+    expect(headingBox.left - frameBox.left).toBeLessThan(40)
+    expect(subtitle.previousElementSibling).toBe(heading)
+    expect(heading.textContent?.trim()).toBe('Following')
+    expect(subtitle).toHaveTextContent('Ida')
+    expect(Number.parseFloat(getComputedStyle(subtitle).fontSize)).toBe(13)
+    // Close: 44 px hit box at the top right, 32 px solid face, no glass.
+    expect(closeBox.width).toBeGreaterThanOrEqual(44)
+    expect(closeBox.height).toBeGreaterThanOrEqual(44)
+    expect(closeBox.top - frameBox.top).toBeGreaterThanOrEqual(16)
+    expect(closeBox.top - frameBox.top).toBeLessThanOrEqual(28)
+    expect(frameBox.right - closeBox.right).toBeLessThan(40)
+    expect(face.getBoundingClientRect().width).toBe(32)
+    expect(face.getBoundingClientRect().height).toBe(32)
+    expect(getComputedStyle(face).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    expect(closeStyle.backdropFilter || 'none').toBe('none')
+    // The close control stays a keyboard target with its focus ring and no swipe.
+    expect(close).toHaveAttribute('data-no-swipe')
+    await userEvent.click(close)
+    await expect(canvas.getByTestId('events')).toHaveTextContent('1,0,0')
+  },
+}
+
+/** Trailing controls keep their places before the ✕: back and action sit to its left in the same row. */
+export const TitleLayoutTrailing: Story = {
+  args: { title: 'Neue Gruppe', subtitle: 'Schritt 1 von 2', action: 'Weiter', back: 'Zurück', headerLayout: 'title', testid: 'wizardHeader' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const close = canvas.getByTestId('wizardHeader.close')
+    const action = canvas.getByTestId('wizardHeader.action')
+    const back = canvas.getByTestId('wizardHeader.back')
+    await expect(close).toBeVisible()
+    await expect(action).toBeVisible()
+    await expect(back).toBeVisible()
+    const closeBox = close.getBoundingClientRect()
+    const actionBox = action.getBoundingClientRect()
+    const backBox = back.getBoundingClientRect()
+    expect(closeBox.left).toBeGreaterThanOrEqual(actionBox.right - 1)
+    expect(actionBox.left).toBeGreaterThanOrEqual(backBox.right - 1)
+    await userEvent.click(back)
+    await userEvent.click(action)
+    await userEvent.click(close)
+    await expect(canvas.getByTestId('events')).toHaveTextContent('1,1,1')
+  },
+}
+
+/** `#actions` in the title layout: the icon pill sits before the ✕ and still wins over `action`. */
+export const TitleLayoutPairedIcons: Story = {
+  args: { title: 'The Left Hand of Darkness', subtitle: 'Ursula K. Le Guin', action: 'Save', headerLayout: 'title', testid: 'titleHeader' },
+  render: args => ({
+    components: { UiSheetHeader, UiRoundButton },
+    setup: () => ({ args, closeCount: ref(0) }),
+    template: `
+      <main class="w-[390px] max-w-full">
+        <h1 class="sr-only">Sheet header examples</h1>
+        <div class="relative overflow-hidden rounded-t-sheet bg-surface-sheet shadow-sheet">
+          <UiSheetHeader v-bind="args" :action="undefined" @close="closeCount++">
+            <template #actions>
+              <UiRoundButton icon="plus" label="Add to collection" data-testid="titleHeader.add" />
+              <UiRoundButton icon="more" label="Book options" data-testid="titleHeader.options" />
+            </template>
+          </UiSheetHeader>
+        </div>
+        <output class="sr-only" data-testid="events">{{ closeCount }}</output>
+      </main>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByTestId('titleHeader.action')).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Add to collection' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Book options' })).toBeVisible()
+    const close = canvas.getByTestId('titleHeader.close')
+    const options = canvas.getByTestId('titleHeader.options')
+    expect(close.getBoundingClientRect().left).toBeGreaterThanOrEqual(options.getBoundingClientRect().right - 1)
+    await userEvent.click(options)
+    await expect(canvas.getByTestId('events')).toHaveTextContent('0')
+    await userEvent.click(close)
+    await expect(canvas.getByTestId('events')).toHaveTextContent('1')
+  },
+}
+
+/** The title layout with `#subtitle` content: the heading's name stays the title alone. */
+export const TitleLayoutSubtitleSlot: Story = {
+  args: { title: 'Following', headerLayout: 'title', testid: 'slotHeader' },
+  render: args => ({
+    components: { UiSheetHeader },
+    setup: () => ({ args }),
+    template: `
+      <main class="w-[390px] max-w-full">
+        <h1 class="sr-only">Sheet header examples</h1>
+        <div class="rounded-t-sheet bg-surface-sheet shadow-sheet">
+          <UiSheetHeader v-bind="args">
+            <template #subtitle><span data-testid="customSubtitle">Ida · 12 Bücher</span></template>
+          </UiSheetHeader>
+        </div>
+      </main>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const heading = canvas.getByRole('heading', { name: 'Following' })
+    await expect(heading).toHaveTextContent('Following')
+    await expect(canvas.getByTestId('customSubtitle')).toHaveTextContent('Ida · 12 Bücher')
+    await expect(canvas.getByTestId('slotHeader.subtitle')).toContainElement(canvas.getByTestId('customSubtitle'))
+  },
+}
+
+/** Long German title + subtitle + back + action at 320 px: the title wraps, everything stays on screen. */
+export const TitleLayoutLongGerman320: Story = {
+  args: {
+    title: 'Mitglieder, die diesem Profil folgen und deren Beiträge du sehen kannst',
+    subtitle: 'Eine sehr lange Unterzeile, die den Rahmen nicht sprengen darf',
+    action: 'Speichern',
+    back: 'Zurück',
+    headerLayout: 'title',
+    testid: 'longHeader',
+  },
+  globals: { locale: 'de', viewport: { value: 'iphone5', isRotated: false } },
+  render: args => ({
+    components: { UiSheetHeader },
+    setup: () => ({ args }),
+    template: `
+      <main class="w-full">
+        <h1 class="sr-only">Sheet header examples</h1>
+        <div class="w-[320px] max-w-full rounded-t-sheet bg-surface-sheet shadow-sheet" data-testid="frame">
+          <UiSheetHeader v-bind="args" />
+        </div>
+      </main>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const frame = canvas.getByTestId('frame')
+    const frameBox = frame.getBoundingClientRect()
+    const heading = canvas.getByRole('heading', { name: /Mitglieder, die diesem Profil folgen/ })
+    const headingBox = heading.getBoundingClientRect()
+    const closeBox = canvas.getByTestId('longHeader.close').getBoundingClientRect()
+    const actionBox = canvas.getByTestId('longHeader.action').getBoundingClientRect()
+    const backBox = canvas.getByTestId('longHeader.back').getBoundingClientRect()
+    await expect(canvas.getByTestId('longHeader.subtitle')).toBeVisible()
+    expect(fitsTheScreen()).toBe(true)
+    expect(headingBox.right).toBeLessThanOrEqual(frameBox.right)
+    expect(closeBox.right).toBeLessThanOrEqual(frameBox.right)
+    expect(actionBox.right).toBeLessThanOrEqual(frameBox.right - 44)
+    expect(backBox.left).toBeGreaterThanOrEqual(frameBox.left)
+    // The long title wraps instead of being clipped.
+    expect(heading.scrollHeight).toBeGreaterThan(parseFloat(getComputedStyle(heading).lineHeight) * 1.5)
+  },
+}
+
+/** Centered stays the default: a subtitle, when given, sits under the centred title; the close stays left. */
+export const CenteredSubtitle: Story = {
+  args: { title: 'Reading goal', subtitle: '12 of 24 books', testid: 'centeredHeader' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const close = canvas.getByTestId('centeredHeader.close')
+    const heading = canvas.getByRole('heading', { name: 'Reading goal' })
+    const subtitle = canvas.getByTestId('centeredHeader.subtitle')
+    expect(close.getBoundingClientRect().left).toBeLessThan(heading.getBoundingClientRect().left)
+    expect(heading.nextElementSibling).toBe(subtitle)
+    await expect(subtitle).toHaveTextContent('12 of 24 books')
+  },
+}
+
+/** The title layout in the night theme. */
+export const TitleLayoutNight: Story = {
+  args: { title: 'Following', subtitle: 'Ida', headerLayout: 'title', testid: 'nightHeader' },
+  globals: { theme: 'night' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: 'Following' })).toBeVisible()
+    await expect(canvas.getByTestId('nightHeader.close')).toBeVisible()
+  },
 }

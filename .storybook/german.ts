@@ -4,6 +4,7 @@ export const GERMAN = {
   cancel: 'Abbrechen',
   close: 'Schließen',
   sheet: 'Dialog',
+  dismiss: 'Ausblenden',
   offline: 'Offline',
   etAl: 'u. a.',
   more: 'Mehr',

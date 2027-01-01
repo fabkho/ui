@@ -13,18 +13,27 @@ import { afterRise, browserEnvironment, defersFieldFocus, fieldMayTakeFocus, pan
 import type { SheetRestore } from '../../utils/sheetRestore'
 // A bottom sheet the iOS way: it rises over a scrim and stays above the page,
 // closed by the scrim, Escape, swiping down, the system Back (useBackDismiss.ts)
-// or any change of page. Two header modes: the legacy row (`ui.sheet.headerMode`
+// or any change of page. Three header modes: the legacy row (`ui.sheet.headerMode`
 // or `headerMode: 'legacy'`, the default) is a text Cancel at the top left, the
 // title and one action (`<testid>.cancel`, `<testid>.action`); `headerMode:
-// 'fixed'` or `'overlay'` forces `UiSheetHeader` — round ✕ always left, optional
-// title and action, `#title`/`#actions` slots, `<testid>.close`, `.action` (a
-// real action only), `.back` (a separate previous-step button) and
-// `.sheetTitle`/`.compactTitle`. The header is always outside `[data-sheet-body]`
-// (`fixed` above it, `overlay` over it); `size: 'full'` fills the near-full
-// height. `ready` hands over `{ panel, body, header }`, `afterLeave` fires once
-// the panel has gone, and optional `enter`/`leave` hooks can coordinate motion.
-// The panel keeps its layer, inert, scroll lock and focus ownership in both.
-//
+// 'fixed'` or `'overlay'` forces `UiSheetHeader` — in its default `centered` layout
+// round ✕ left, optional title and action, in its opt-in `title` layout (the
+// Friends style, `headerLayout: 'title'` or `ui.sheet.headerLayout`) a left 24/27
+// title with an optional sibling `subtitle`, a top-right 32 px solid ✕ in a 44 px
+// hit box, no header chrome and the panel's top inset hairline; `headerMode: 'none'`
+// draws only the grabber and a screen-reader-only title. `#title`/`#subtitle`/
+// `#actions` slots, `<testid>.close`, `.action` (a real action only), `.back` (a
+// separate previous-step button) and `.sheetTitle`/`.compactTitle`/`.subtitle`.
+// The header is always outside `[data-sheet-body]` (`fixed` above it, `overlay`
+// over it); an optional `#footer` slot sits under the body, outside the scroller,
+// and with detents counter-translates by `--sheet-offset` to stay on the viewport
+// bottom. `maxHeight` caps the panel under the room ceiling. `size: 'full'` fills
+// the near-full height. The panel publishes `data-detent-index`/`data-detent`,
+// `data-dragging` and `--sheet-offset`; `lockScrollBelowTallest` locks the body
+// scroller at lower detents. `ready` hands over `{ panel, body, header }`,
+// `afterLeave` fires once the panel has gone, and optional `enter`/`leave` hooks
+// can coordinate motion. The panel keeps its layer, inert, scroll lock and focus
+// ownership in every mode.
 // While it is open the rest of the app is out of reach (`inert`), the page
 // does not scroll under it, and focus is inside it: on the panel at once, and
 // then on the field marked `data-autofocus`. Where the field takes focus is
@@ -102,12 +111,40 @@ const props = withDefaults(
     layerHref?: string
     /**
      * Which header the sheet uses. `legacy` (the default, and from `ui.sheet.headerMode`) keeps the text
-     * Cancel/Done row; `fixed` or `overlay` forces the standard `UiSheetHeader` — round ✕ always left,
-     * optional title and action, above the body (`fixed`) or over it (`overlay`). One sheet opts in here;
-     * an app flips its default in `app.config.ts`. The close button always closes; `cancel` and the left-word
-     * form of `back` are legacy-only.
+     * Cancel/Done row; `fixed` or `overlay` forces the standard `UiSheetHeader` — round ✕ always left (or top
+     * right in its `title` layout), optional title and action, above the body (`fixed`) or over it (`overlay`);
+     * `none` draws no header row at all, only the grabber and a screen-reader-only title wired to
+     * `aria-labelledby` (for a sheet that brings its own head). One sheet opts in here; an app flips its
+     * default in `app.config.ts`. The close button always closes; `cancel` and the left-word form of `back`
+     * are legacy-only.
      */
-    headerMode?: 'legacy' | 'fixed' | 'overlay'
+    headerMode?: 'legacy' | 'fixed' | 'overlay' | 'none'
+    /**
+     * The standard header's layout: `centered` (the default, also from `ui.sheet.headerLayout`: round ✕ left,
+     * centred title) or `title` (the Friends style: transparent header with no hairline, left 24/27 title that
+     * wraps anywhere, optional subtitle beneath it, round ✕ top right with a 32 px solid face inside its 44 px
+     * hit box, existing `back`/`action`/`#actions` trailing before the ✕). Ignored by the legacy and `none`
+     * headers; the panel gains the Friends top inset hairline when `title` is active.
+     */
+    headerLayout?: 'centered' | 'title'
+    /**
+     * Optional subtitle under the title in the standard header (`title` layout; also rendered in `centered`
+     * when given): a sibling caption, never concatenated into the heading's accessible name. `UiSheet` points
+     * the dialog's `aria-describedby` at it; `#subtitle` customises its contents.
+     */
+    subtitle?: string
+    /**
+     * The panel's max-height as any CSS height (`'85dvh'`, `'min(90dvh, 720px)'`), always still clamped by the
+     * sheet's room (`--sheet-room`, keyboard) and the top bar. Default: none (the room ceiling). Independent of
+     * detents: it caps the panel, it does not fake a detent.
+     */
+    maxHeight?: string
+    /**
+     * With `detents`: keep the body scroller locked while the sheet rests at a lower detent (`data-detent-index`
+     * above 0), so a map or head stays put until the tallest detent; the drag still reaches the tallest one.
+     * Default: false.
+     */
+    lockScrollBelowTallest?: boolean
     /** The panel's height: the content's own (`content`) or near-full `dvh` (`full`). Default: `content`. */
     size?: 'content' | 'full'
     /** Standard header compact chrome (opaque surface and hairline, same controls); forwarded to `UiSheetHeader`. */
@@ -145,6 +182,10 @@ const props = withDefaults(
     deferFocus: true,
     layerHref: undefined,
     headerMode: undefined,
+    headerLayout: undefined,
+    subtitle: undefined,
+    maxHeight: undefined,
+    lockScrollBelowTallest: false,
     size: 'content',
     compact: false,
     showTitle: true,
@@ -173,20 +214,32 @@ defineSlots<{
   /** Standard header: the title's contents, not its frame. */
   title?: () => unknown
   /** Standard header: grouped actions in the right-hand pill; wins over `action`. */
+  /** Standard header: the subtitle's contents, under the heading (not inside it). */
+  subtitle?: () => unknown
+  /** Standard header: grouped actions in the right-hand pill; wins over `action`. */
   actions?: () => unknown
+  /** Pinned under the body, outside the scrolling region (`data-sheet-footer`); with detents it stays at the viewport bottom via `--sheet-offset`. */
+  footer?: () => unknown
 }>()
 
 const uiText = useUiText()
 const appConfig = useAppConfig()
 /** Which header this sheet uses: its own `headerMode`, else the app's `ui.sheet.headerMode`, else legacy. */
-const resolvedHeaderMode = computed<'legacy' | 'fixed' | 'overlay'>(() => props.headerMode ?? (appConfig.ui as { sheet?: { headerMode?: 'legacy' | 'fixed' | 'overlay' } }).sheet?.headerMode ?? 'legacy')
+const resolvedHeaderMode = computed<'legacy' | 'fixed' | 'overlay' | 'none'>(() => props.headerMode ?? (appConfig.ui as { sheet?: { headerMode?: 'legacy' | 'fixed' | 'overlay' | 'none' } }).sheet?.headerMode ?? 'legacy')
 const standard = computed(() => resolvedHeaderMode.value === 'fixed' || resolvedHeaderMode.value === 'overlay')
+const headerless = computed(() => resolvedHeaderMode.value === 'none')
+/** The standard header's layout: its own prop, else the app's `ui.sheet.headerLayout`, else centred. */
+const resolvedHeaderLayout = computed<'centered' | 'title'>(() => props.headerLayout ?? (appConfig.ui as { sheet?: { headerLayout?: 'centered' | 'title' } }).sheet?.headerLayout ?? 'centered')
+const titleLayout = computed(() => standard.value && resolvedHeaderLayout.value === 'title')
 const headerTone = computed(() => props.tone ?? (resolvedHeaderMode.value === 'overlay' ? 'glass' : 'surface'))
+const titleText = computed(() => props.title?.trim() ?? '')
+const unnamed = computed(() => uiText.value.sheet || 'Sheet')
 const slots = useSlots()
 /** Only the header slots the caller actually gave: no slot, no empty forwarded slot or pill. */
 const forwardedSlots = computed(() => {
   const forwarded: Record<string, () => unknown> = {}
   if (slots.title) forwarded.title = slots.title
+  if (slots.subtitle) forwarded.subtitle = slots.subtitle
   if (slots.actions) forwarded.actions = slots.actions
   return forwarded
 })
@@ -200,6 +253,7 @@ const panel = useTemplateRef<HTMLElement>('panel')
 const body = useTemplateRef<HTMLElement>('body')
 const legacyHeader = useTemplateRef<HTMLElement>('legacyHeader')
 const headerComponent = useTemplateRef<{ getElement: () => HTMLElement | null }>('headerComponent')
+const bareHeader = useTemplateRef<HTMLElement>('bareHeader')
 
 const detentsState = useSheetDetents({
   detents: () => props.detents,
@@ -210,6 +264,11 @@ const detentsState = useSheetDetents({
 })
 const dragOptIn = computed(() => Boolean(props.detents?.length || props.elastic))
 const hasDetents = computed(() => Boolean(detentsState.geometry.value?.points.length))
+/** The current detent's index (0 = tallest) and its original value, published as `data-detent-index`/`data-detent`. */
+const detentIndex = computed(() => (hasDetents.value ? detentsState.activeIndex.value : undefined))
+const detentValue = computed(() => (hasDetents.value ? detentsState.geometry.value?.points[detentsState.activeIndex.value]?.value : undefined))
+/** `lockScrollBelowTallest`: the body stops scrolling while the sheet rests below its tallest detent. */
+const scrollLocked = computed(() => props.lockScrollBelowTallest && hasDetents.value && detentsState.activeIndex.value > 0)
 
 /** The panel's rendered translateY (px) while a CSS settle is in flight: read on a drag claim only, never per move. */
 function currentPose(): number | null {
@@ -234,8 +293,11 @@ const { handlers, offset, dragging, reset: resetDrag } = useSwipeDown(close, {
   keepDismissOffset: true,
 })
 /** The header element whichever mode is on: the standard `UiSheetHeader` or the legacy row. */
+/** The header element whichever mode is on: the standard `UiSheetHeader`, the bare grabber row (`none`) or the legacy row. */
 function headerElement(): HTMLElement | null {
-  return standard.value ? (headerComponent.value?.getElement() ?? null) : legacyHeader.value
+  if (standard.value) return headerComponent.value?.getElement() ?? null
+  if (headerless.value) return bareHeader.value
+  return legacyHeader.value
 }
 const headerExposed = computed(() => headerElement())
 /** Announces the mounted panel, body and header once they exist for an open. */
@@ -415,8 +477,15 @@ const panelStyle = computed(() => {
     '--sheet-room': room.value === null ? undefined : `${room.value}px`,
     '--sheet-detent-height': detentsState.geometry.value ? `${detentsState.geometry.value.maxHeight}px` : undefined,
     '--sheet-progress': `${progress.value}`,
+    '--sheet-offset': `${offset.value}px`,
   }
 })
+/** `maxHeight` prop: the panel's max-height, always clamped by the room ceiling (keyboard included). */
+const maxHeightStyle = computed(() =>
+  props.maxHeight
+    ? { maxHeight: `min(${props.maxHeight}, calc(100dvh - var(--bar-top) - var(--spacing-sm) - var(--sheet-lift, 0px)), calc(var(--sheet-room, 100dvh) - var(--bar-top) - var(--spacing-sm)))` }
+    : undefined,
+)
 
 // --------------------------------------------------------- scrolled content
 
@@ -427,6 +496,9 @@ function onScroll() {
 }
 
 const titleId = useId()
+/** The subtitle's id: the dialog's `aria-describedby` target when a subtitle is present in the standard header. */
+const subtitleId = computed(() => `${titleId}-subtitle`)
+const subtitleVisible = computed(() => Boolean(props.subtitle?.trim() || slots.subtitle))
 
 // ------------------------------------------------------------------ motion
 
@@ -660,14 +732,18 @@ defineExpose({ panel, body, scrim, header: headerExposed })
         role="dialog"
         aria-modal="true"
         :aria-labelledby="titleId"
+        :aria-describedby="standard && subtitleVisible ? subtitleId : undefined"
         tabindex="-1"
         class="sheet safe-bottom screen-bottom pointer-events-auto fixed inset-x-0 mx-auto flex w-full max-w-(--size-max-content) flex-col rounded-t-sheet bg-surface-sheet shadow-sheet outline-none"
-        :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full', hasDetents && 'has-detents']"
-        :style="panelStyle"
+        :class="[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full', hasDetents && 'has-detents', titleLayout && 'sheet-title-layout']"
+        :style="[panelStyle, maxHeightStyle]"
         :data-testid="testid"
         :data-moving="moving || undefined"
         :data-keyboard="keyboard > 0 || undefined"
-        :data-header-mode="standard ? resolvedHeaderMode : undefined"
+        :data-header-mode="resolvedHeaderMode !== 'legacy' ? resolvedHeaderMode : undefined"
+        :data-detent-index="detentIndex"
+        :data-detent="detentValue"
+        :data-dragging="dragging || undefined"
         :data-compact="(standard && compact) || undefined"
         :data-detents="hasDetents || undefined"
         v-on="handlers"
@@ -686,6 +762,9 @@ defineExpose({ panel, body, scrim, header: headerExposed })
               :testid="testid"
               :title="title"
               :heading-id="titleId"
+              :header-layout="resolvedHeaderLayout"
+              :subtitle="subtitle"
+              :subtitle-id="subtitleId"
               :show-title="showTitle"
               :compact="compact"
               :tone="headerTone"
@@ -703,6 +782,15 @@ defineExpose({ panel, body, scrim, header: headerExposed })
                 <slot :name="name" />
               </template>
             </UiSheetHeader>
+          </div>
+        </template>
+        <template v-else-if="headerless">
+          <div ref="bareHeader" class="sheet-bare-header relative shrink-0 touch-none pt-md" :data-testid="`${testid}.header`">
+            <span
+              class="pointer-events-none absolute inset-x-0 top-(--spacing-grabber) mx-auto h-(--size-grabber-height) w-(--size-grabber) rounded-pill bg-ink-ghost"
+              aria-hidden="true"
+            />
+            <h2 :id="titleId" :data-testid="`${testid}.sheetTitle`" class="sr-only">{{ titleText || unnamed }}</h2>
           </div>
         </template>
         <header v-else ref="legacyHeader"
@@ -758,13 +846,22 @@ defineExpose({ panel, body, scrim, header: headerExposed })
           ref="body"
           data-sheet-body
           class="body min-h-0 flex-1 overflow-y-auto overscroll-contain px-ml pb-md"
-          :class="standard && resolvedHeaderMode === 'overlay' ? 'pt-0' : 'pt-md'"
+          :class="[standard && resolvedHeaderMode === 'overlay' ? 'pt-0' : 'pt-md', scrollLocked && 'overflow-y-hidden']"
           :role="scrollable ? 'region' : undefined"
           :aria-labelledby="scrollable ? titleId : undefined"
           :tabindex="scrollable ? 0 : undefined"
           @scroll.passive="onScroll"
         >
           <slot />
+        </div>
+        <div
+          v-if="$slots.footer"
+          class="sheet-footer shrink-0"
+          :class="hasDetents && 'sheet-footer-pinned'"
+          :style="hasDetents && dragging ? { transition: 'none' } : undefined"
+          data-sheet-footer
+        >
+          <slot name="footer" />
         </div>
       </section>
     </Transition>
@@ -782,6 +879,18 @@ defineExpose({ panel, body, scrim, header: headerExposed })
     calc(100dvh - var(--bar-top) - var(--spacing-sm) - var(--sheet-lift, 0px)),
     calc(var(--sheet-room, 100dvh) - var(--bar-top) - var(--spacing-sm))
   );
+  transition: transform var(--duration-sheet) var(--ease-sheet);
+}
+
+/* Friends title layout: the panel's top edge keeps the inset hairline (the transparent header draws no rule). */
+.sheet-title-layout {
+  box-shadow: var(--shadow-sheet), inset 0 var(--stroke-rule) var(--color-hairline-strong);
+}
+
+/* With detents the panel is translated down by `--sheet-offset`; the footer counter-translates so it stays on the
+   viewport's bottom edge at every resting detent (an app may clamp it with its own offset). */
+.sheet-footer-pinned {
+  transform: translateY(calc(-1 * var(--sheet-offset, 0px)));
   transition: transform var(--duration-sheet) var(--ease-sheet);
 }
 

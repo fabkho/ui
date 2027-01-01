@@ -201,6 +201,23 @@ describe('detent resolution', () => {
     expect(detentPixels(0.5, 0)).toBeNull()
   })
 
+  it('keeps CSS-string detents like 92dvh as their own values after resolution and deduplicates equal heights', () => {
+    const geometry = detentGeometry(
+      [
+        { value: '420px', height: 420 },
+        { value: '92dvh', height: 552 },
+        { value: '420px', height: 420 },
+        { value: '420px ', height: 420 },
+      ],
+      600,
+    )
+    expect(geometry.maxHeight).toBe(552)
+    expect(geometry.points).toEqual([
+      { value: '92dvh', position: 0, height: 552 },
+      { value: '420px', position: 132, height: 420 },
+    ])
+  })
+
   it('sorts tallest first, deduplicates, clamps to the room and derives positions from the tallest', () => {
     const geometry = detentGeometry(
       [
@@ -497,7 +514,7 @@ describe('opt-in sheet drag source contracts', () => {
     expect(SHEET).toContain("'--sheet-detent-height': detentsState.geometry.value")
     expect(SHEET).toContain("'--sheet-progress': `${progress.value}`")
     expect(SHEET).toContain('scrolled.value = (body.value?.scrollTop ?? 0) > 0')
-    expect(SHEET).toContain(":class=\"[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full', hasDetents && 'has-detents']\"")
+    expect(SHEET).toContain(":class=\"[followsKeyboard && 'follows-keyboard', size === 'full' && 'sheet-full', hasDetents && 'has-detents', titleLayout && 'sheet-title-layout']\"")
     expect(SHEET).toContain('data-no-swipe')
   })
 

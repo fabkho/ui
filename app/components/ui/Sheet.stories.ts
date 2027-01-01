@@ -6,6 +6,7 @@ import UiRoundButton from './RoundButton.vue'
 import UiField from './Field.vue'
 import UiRow from './Row.vue'
 import UiRowGroup from './RowGroup.vue'
+import UiConfirm from './Confirm.vue'
 import { ForeignTrap } from '../../../.storybook/foreign-trap'
 import { fitsTheScreen, largeText, textIsWhole } from '../../../.storybook/large-text'
 
@@ -202,6 +203,10 @@ const opener = (args: object) => ({
 
 /** The dialog and what is in it, from `document.body` (the sheet is teleported there). */
 const dialogOf = async (name: string) => within(document.body).findByRole('dialog', { name })
+/** Waits for the sheet's rise to finish so viewport-relative geometry is measured at rest. */
+const still = async (dialog: HTMLElement) => {
+  await waitFor(() => expect(dialog).not.toHaveAttribute('data-moving'))
+}
 
 /**
  * Focus (APG dialog): a sheet opened from its button takes focus into itself, onto its `data-autofocus` field
@@ -812,4 +817,358 @@ export const StandardGerman: Story = {
     const dialog = await dialogOf('Leseziel festlegen')
     await expect(within(dialog).getByRole('button', { name: 'Schließen' })).toBeVisible()
   },
+}
+
+
+// ------------------------------------------- the Friends title layout (0.20 sheet unification)
+
+/**
+ * `headerLayout="title"` with `headerMode="fixed"`: the Friends style. Transparent header with no
+ * hairline, left 24/27 weight-500 title (ID link), subtitle as a sibling caption the dialog references
+ * with `aria-describedby` (never part of the heading's name), top-right 32 px solid close inside a
+ * 44 px hit box, grabber at the Friends offset. Focus, Escape, scrim and Back are unchanged.
+ */
+export const TitleHeader: Story = {
+  args: { title: 'Following', subtitle: 'Ida', testid: 'followSheet', headerMode: 'fixed', headerLayout: 'title' },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRow, UiRowGroup },
+    setup: () => ({ args, open: ref(false) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open">
+          <UiRowGroup>
+            <UiRow label="Ben" icon="person" />
+            <UiRow label="Cleo" icon="person" />
+            <UiRow label="Dora" icon="person" />
+          </UiRowGroup>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open sheet' })
+    await userEvent.click(opening)
+    const dialog = await dialogOf('Following')
+    const heading = within(dialog).getByRole('heading', { name: 'Following' })
+    const subtitle = within(dialog).getByTestId('followSheet.subtitle')
+    const describedBy = dialog.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)).toBe(subtitle)
+    expect(subtitle).toHaveTextContent('Ida')
+    // The subtitle is a sibling caption under the heading, not concatenated into its name.
+    expect(heading.textContent?.trim()).toBe('Following')
+    expect(subtitle.previousElementSibling).toBe(heading)
+    const headingBox = heading.getBoundingClientRect()
+    const dialogBox = dialog.getBoundingClientRect()
+    const close = within(dialog).getByTestId('followSheet.close')
+    const closeBox = close.getBoundingClientRect()
+    const face = close.querySelector('.round') as HTMLElement
+    const header = within(dialog).getByTestId('followSheet.header')
+    const style = getComputedStyle(heading)
+    expect(dialog).toHaveAttribute('data-header-mode', 'fixed')
+    expect(dialog).toHaveClass('sheet-title-layout')
+    expect(header).toHaveAttribute('data-layout', 'title')
+    expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(header.querySelector('.rule')).toBeNull()
+    expect(getComputedStyle(dialog).boxShadow).toContain('inset')
+    expect(Number.parseFloat(style.fontSize)).toBe(24)
+    expect(Number.parseFloat(style.lineHeight)).toBe(27)
+    expect(Number.parseFloat(style.fontWeight)).toBe(500)
+    expect(Number.parseFloat(style.letterSpacing)).toBeLessThanOrEqual(-0.5)
+    expect(style.textAlign).toBe('start')
+    expect(headingBox.left - dialogBox.left).toBeLessThan(40)
+    expect(closeBox.width).toBeGreaterThanOrEqual(44)
+    expect(closeBox.height).toBeGreaterThanOrEqual(44)
+    expect(closeBox.top - dialogBox.top).toBeGreaterThanOrEqual(16)
+    expect(closeBox.top - dialogBox.top).toBeLessThanOrEqual(28)
+    expect(dialogBox.right - closeBox.right).toBeLessThan(40)
+    expect(face.getBoundingClientRect().width).toBe(32)
+    expect(face.getBoundingClientRect().height).toBe(32)
+    expect(close.querySelector('svg')!.getBoundingClientRect().width).toBeCloseTo(18, 0)
+    // Every header control is a no-swipe target.
+    expect(close).toHaveAttribute('data-no-swipe')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opening).toHaveFocus())
+  },
+}
+
+/** A long German title, subtitle, back and action at 320 px: wraps, stays in the screen, close top right. */
+export const TitleHeaderLongGerman320: Story = {
+  args: {
+    title: 'Mitglieder, die diesem Profil folgen und deren Beiträge du sehen kannst',
+    subtitle: 'Eine lange Unterzeile, die den Rahmen nicht sprengen darf',
+    action: 'Speichern',
+    back: 'Zurück',
+    testid: 'longSheet',
+    headerMode: 'fixed',
+    headerLayout: 'title',
+  },
+  globals: { locale: 'de', viewport: { value: 'iphone5', isRotated: false } },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => ({ args, open: ref(false) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Öffnen</UiButton>
+        <UiSheet v-bind="args" v-model:open="open"><p class="text-body text-ink-muted">Inhalt</p></UiSheet>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Öffnen' }))
+    const dialog = await dialogOf(/Mitglieder, die diesem Profil folgen/)
+    const heading = within(dialog).getByRole('heading', { name: /Mitglieder, die diesem Profil folgen/ })
+    const dialogBox = dialog.getBoundingClientRect()
+    const closeBox = within(dialog).getByTestId('longSheet.close').getBoundingClientRect()
+    expect(fitsTheScreen()).toBe(true)
+    expect(dialogBox.width).toBeLessThanOrEqual(320)
+    expect(closeBox.right).toBeLessThanOrEqual(dialogBox.right)
+    expect(heading.scrollHeight).toBeGreaterThan(parseFloat(getComputedStyle(heading).lineHeight) * 1.5)
+    await expect(within(dialog).getByTestId('longSheet.action')).toBeVisible()
+    await expect(within(dialog).getByTestId('longSheet.back')).toBeVisible()
+    await expect(within(dialog).getByTestId('longSheet.subtitle')).toBeVisible()
+    await userEvent.click(within(dialog).getByTestId('longSheet.close'))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+  },
+}
+
+/** `maxHeight="85dvh"`: caps the panel at 85 % of the viewport (still under the room ceiling). */
+export const TitleHeaderMaxHeight: Story = {
+  args: { title: 'Choose a shelf', subtitle: 'Favourites', testid: 'maxHeightSheet', headerMode: 'fixed', headerLayout: 'title', maxHeight: '85dvh' },
+  render: LongBody.render,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Choose a shelf')
+    await still(dialog)
+    const max = parseFloat(getComputedStyle(dialog).maxHeight)
+    expect(max).toBeLessThanOrEqual(window.innerHeight * 0.85 + 1)
+    expect(dialog.getAttribute('style')).toContain('min(85dvh')
+    expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.85 + 1)
+  },
+}
+
+/** A `maxHeight` larger than the room (`120dvh`) is still clamped by the sheet's room ceiling. */
+export const TitleHeaderMaxHeightClamped: Story = {
+  args: { title: 'Choose a shelf', subtitle: 'Favourites', testid: 'clampedSheet', headerMode: 'fixed', headerLayout: 'title', maxHeight: '120dvh' },
+  render: LongBody.render,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Open sheet' }))
+    const dialog = await dialogOf('Choose a shelf')
+    await still(dialog)
+    expect(parseFloat(getComputedStyle(dialog).maxHeight)).toBeLessThan(window.innerHeight)
+    expect(dialog.getBoundingClientRect().height).toBeLessThan(window.innerHeight)
+  },
+}
+
+/** `#footer` sits under the body, outside the scrolling region, and stays pinned to the sheet's bottom edge. */
+export const TitleHeaderFooter: Story = {
+  args: { title: 'Choose a shelf', subtitle: 'Favourites', testid: 'footerSheet', headerMode: 'fixed', headerLayout: 'title', maxHeight: '70dvh' },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRow, UiRowGroup },
+    setup: () => ({
+      args,
+      open: ref(true),
+      shelves: ['Currently reading', 'Want to read', 'Finished 2025', 'Finished 2024', 'Favourites', 'Science fiction', 'Fantasy', 'Poetry', 'Essays', 'Travel', 'History', 'Biography', 'Cookbooks', 'Graphic novels', 'Lent out', 'Gifts'],
+    }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open">
+          <UiRowGroup>
+            <UiRow v-for="shelf in shelves" :key="shelf" :label="shelf" />
+          </UiRowGroup>
+          <template #footer>
+            <div class="border-t border-hairline px-ml py-md" data-testid="footerContent">
+              <UiButton block>Save shelf</UiButton>
+            </div>
+          </template>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async () => {
+    const dialog = await dialogOf('Choose a shelf')
+    await still(dialog)
+    const footer = dialog.querySelector('[data-sheet-footer]') as HTMLElement
+    const body = dialog.querySelector('[data-sheet-body]') as HTMLElement
+    expect(footer).not.toBeNull()
+    expect(body.contains(footer)).toBe(false)
+    expect(within(footer).getByRole('button', { name: 'Save shelf' })).toBeVisible()
+    expect(Math.abs(footer.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1.5)
+    // The body scrolls; the footer stays put.
+    body.scrollTop = 120
+    expect(body.scrollTop).toBeGreaterThan(0)
+    expect(Math.abs(footer.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1.5)
+  },
+}
+
+/** `headerMode="none"`: grabber + screen-reader-only title only; the dialog still has its name and closes by Escape. */
+export const HeaderModeNone: Story = {
+  args: { title: 'Member', testid: 'bareSheet', headerMode: 'none' },
+  render: args => ({
+    components: { UiSheet, UiButton },
+    setup: () => ({ args, open: ref(false) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open member</UiButton>
+        <UiSheet v-bind="args" v-model:open="open">
+          <p class="text-body text-ink-muted">The sheet brings its own head.</p>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open member' })
+    await userEvent.click(opening)
+    const dialog = await dialogOf('Member')
+    const heading = within(dialog).getByRole('heading', { name: 'Member' })
+    expect(heading).toHaveClass('sr-only')
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull()
+    expect(dialog).toHaveAttribute('data-header-mode', 'none')
+    const header = within(dialog).getByTestId('bareSheet.header')
+    expect(header.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+    expect(header.querySelector('[data-sheet-body]')).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opening).toHaveFocus())
+  },
+}
+
+/**
+ * CSS-string detents (`'92dvh'`, `'420px'`) with a pinned footer: the panel takes the tallest detent's
+ * height, the current index/value are on the panel (`data-detent-index`/`data-detent`), `--sheet-offset`
+ * carries the resting offset and the footer stays at the viewport's bottom edge at both detents.
+ */
+export const DetentStringsWithFooter: Story = {
+  args: { title: 'Member', subtitle: 'Map and head stay at medium', testid: 'detentSheet', headerMode: 'fixed', headerLayout: 'title' },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRow, UiRowGroup },
+    setup: () => ({ args, open: ref(true), detent: ref<string | number>('420px') }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open" v-model:detent="detent" :detents="['92dvh', '420px']">
+          <UiButton data-testid="detentSheet.toTop" @click="detent = '92dvh'">To tallest</UiButton>
+          <UiButton data-testid="detentSheet.toLow" @click="detent = '420px'">To lower</UiButton>
+          <UiRowGroup class="mt-md">
+            <UiRow v-for="i in 20" :key="i" :label="'Row ' + i" />
+          </UiRowGroup>
+          <template #footer>
+            <div class="px-ml py-md" data-testid="detentFooter"><UiButton block>Connect</UiButton></div>
+          </template>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async () => {
+    const dialog = await dialogOf('Member')
+    await still(dialog)
+    const footer = dialog.querySelector('[data-sheet-footer]') as HTMLElement
+    const offsetOf = () => parseFloat(dialog.style.getPropertyValue('--sheet-offset')) || 0
+    await waitFor(() => expect(dialog).toHaveAttribute('data-detent-index', '1'))
+    await expect(dialog).toHaveAttribute('data-detent', '420px')
+    const tallest = parseFloat(getComputedStyle(dialog).height)
+    expect(tallest).toBeGreaterThan(420)
+    expect(tallest).toBeLessThanOrEqual(window.innerHeight * 0.92 + 1.5)
+    await waitFor(() => expect(offsetOf()).toBeGreaterThan(20))
+    // Footer sits on the viewport bottom even though the panel is translated down by the offset.
+    expect(Math.abs(footer.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1.5)
+    await userEvent.click(within(dialog).getByTestId('detentSheet.toTop'))
+    await waitFor(() => expect(dialog).toHaveAttribute('data-detent-index', '0'))
+    await expect(dialog).toHaveAttribute('data-detent', '92dvh')
+    await waitFor(() => expect(offsetOf()).toBe(0))
+    await waitFor(() => expect(Math.abs(footer.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1.5))
+    await userEvent.click(within(dialog).getByTestId('detentSheet.toLow'))
+    await waitFor(() => expect(dialog).toHaveAttribute('data-detent-index', '1'))
+    await waitFor(() => expect(Math.abs(footer.getBoundingClientRect().bottom - window.innerHeight)).toBeLessThanOrEqual(1.5))
+  },
+}
+
+/** `lockScrollBelowTallest`: the body scroller is locked at the lower detent and free at the tallest. */
+export const LockScrollBelowTallest: Story = {
+  args: { title: 'Member', testid: 'lockSheet', headerMode: 'fixed', headerLayout: 'title', lockScrollBelowTallest: true },
+  render: args => ({
+    components: { UiSheet, UiButton, UiRow, UiRowGroup },
+    setup: () => ({ args, open: ref(true), detent: ref<string | number>('420px') }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiSheet v-bind="args" v-model:open="open" v-model:detent="detent" :detents="['92dvh', '420px']">
+          <UiButton data-testid="lockSheet.toTop" @click="detent = '92dvh'">To tallest</UiButton>
+          <UiRowGroup class="mt-md">
+            <UiRow v-for="i in 24" :key="i" :label="'Row ' + i" />
+          </UiRowGroup>
+        </UiSheet>
+      </div>`,
+  }),
+  play: async () => {
+    const dialog = await dialogOf('Member')
+    await still(dialog)
+    const body = dialog.querySelector('[data-sheet-body]') as HTMLElement
+    await waitFor(() => expect(dialog).toHaveAttribute('data-detent-index', '1'))
+    await expect(dialog).toHaveAttribute('data-detent', '420px')
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+    await waitFor(() => expect(getComputedStyle(body).overflowY).toBe('hidden'))
+    await userEvent.click(within(dialog).getByTestId('lockSheet.toTop'))
+    await waitFor(() => expect(dialog).toHaveAttribute('data-detent-index', '0'))
+    await waitFor(() => expect(getComputedStyle(body).overflowY).toBe('auto'))
+  },
+}
+
+/** Nested `UiConfirm` over a title-layout sheet: stacking, top-only Escape and focus return, subtitle intact. */
+export const TitleNestedConfirm: Story = {
+  args: { title: 'Following', subtitle: 'Ida', testid: 'parentTitleSheet', headerMode: 'fixed', headerLayout: 'title' },
+  render: args => ({
+    components: { UiSheet, UiConfirm, UiButton },
+    setup: () => ({ args, sheetOpen: ref(false), confirmOpen: ref(false) }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="sheetOpen = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="sheetOpen">
+          <p class="text-body text-ink-muted">Parent body</p>
+          <UiButton data-testid="parentTitleSheet.remove" @click="confirmOpen = true">Remove</UiButton>
+        </UiSheet>
+        <UiConfirm
+          v-model:open="confirmOpen"
+          title="Remove this book?"
+          text="This cannot be undone."
+          action="Remove book"
+          testid="titleConfirm"
+        />
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open sheet' })
+    await userEvent.click(opening)
+    const parent = await dialogOf('Following')
+    expect(parent.getAttribute('aria-describedby')).toBeTruthy()
+    const remove = within(parent).getByRole('button', { name: 'Remove' })
+    await userEvent.click(remove)
+    const confirm = await within(document.body).findByRole('alertdialog', { name: /Remove this book/ })
+    expect(Number(getComputedStyle(confirm).zIndex)).toBeGreaterThan(Number(getComputedStyle(parent).zIndex))
+    expect(parent.closest('[inert]')).not.toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(document.body).queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(remove).toHaveFocus())
+    expect(parent.closest('[inert]')).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opening).toHaveFocus())
+  },
+}
+
+/** The title layout under Reduce Motion: opens and closes without waiting for the rise. */
+export const TitleHeaderReducedMotion: Story = {
+  ...TitleHeader,
+  globals: { motion: 'reduce' },
+  play: async ({ canvasElement }) => {
+    const opening = within(canvasElement).getByRole('button', { name: 'Open sheet' })
+    await userEvent.click(opening)
+    const dialog = await dialogOf('Following')
+    await expect(within(dialog).getByTestId('followSheet.close')).toBeVisible()
+    await userEvent.click(within(dialog).getByTestId('followSheet.close'))
+    await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(opening).toHaveFocus())
+  },
+}
+
+/** The title layout in the night theme. */
+export const TitleHeaderNight: Story = {
+  ...TitleHeader,
+  globals: { theme: 'night' },
 }
