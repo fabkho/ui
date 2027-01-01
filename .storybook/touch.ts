@@ -1,4 +1,4 @@
-// Real touch input for the browser stories. Storybook's Vitest run renders in Chromium, where
+// Real touch and mouse input for the browser stories. Storybook's Vitest run renders in Chromium, where
 // `@vitest/browser/context` gives the CDP session; a static Storybook has no touch emulation to drive
 // (`touchAvailable` is false and the story's assertions about touch-action still run).
 // Only called from play functions, never at module load.
@@ -32,6 +32,24 @@ function frameOffset(el: Element): { x: number; y: number } {
     win = win.parent
   }
   return { x, y }
+}
+
+/**
+ * Clicks `el` with real CDP mouse events, so pointer capture behaves as for a real mouse (synthetic
+ * events cannot take a capture). Returns false when there is no browser runner to drive.
+ */
+export async function clickMouse(el: Element): Promise<boolean> {
+  if (!touchAvailable()) return false
+  const client = await session()
+  const rect = el.getBoundingClientRect()
+  const offset = frameOffset(el)
+  const x = Math.round(offset.x + rect.width / 2)
+  const y = Math.round(offset.y + rect.height / 2)
+  await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+  await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
+  await new Promise(resolve => setTimeout(resolve, 60))
+  return true
 }
 
 /**

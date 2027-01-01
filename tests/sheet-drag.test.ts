@@ -332,12 +332,14 @@ describe('useSheetTouch fixtures (touch, axis lock, scroll ownership, cancel)', 
     clientHeight = 500
     parentElement: FakeElement | null = null
     ignored = false
+    label = false
     reverse = false
     hasAttribute(name: string) {
       return name === 'data-sheet-scroll'
     }
     closest(selector: string) {
-      return this.ignored && selector.includes('[data-no-swipe]') ? this : null
+      if (this.ignored && selector.includes('[data-no-swipe]')) return this
+      return this.label && selector.split(',').map(part => part.trim()).includes('label') ? this : null
     }
   }
 
@@ -417,6 +419,13 @@ describe('useSheetTouch fixtures (touch, axis lock, scroll ownership, cancel)', 
     ignored.send('touchmove', [[100, 360]], 16)
     expect(ignored.claims()).toBe(0)
     expect(ignored.moves).toEqual([])
+
+    const label = fixture()
+    label.element.label = true
+    label.send('touchstart', [[100, 300]], 0)
+    label.send('touchmove', [[100, 360]], 16)
+    expect(label.claims()).toBe(0)
+    expect(label.moves).toEqual([])
   })
 
   it('keeps a gesture that began scrolled the content’s, even after it reaches the top', () => {
@@ -553,10 +562,17 @@ describe('useSwipeDown fixtures (mouse/pen pointers, pose rebase, cancel, legacy
     return { ...api, dismissed, detents, stop: () => scope.stop() }
   }
 
-  function pointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', y: number, time: number, pointerType = 'mouse', id = 1) {
+  function pointer(
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+    y: number,
+    time: number,
+    pointerType = 'mouse',
+    id = 1,
+    target?: { closest: (selector: string) => unknown; parentElement: null; scrollTop: number },
+  ) {
     return {
       pointerType,
-      target: { closest: () => null, parentElement: null, scrollTop: 0 },
+      target: target ?? { closest: () => null, parentElement: null, scrollTop: 0 },
       currentTarget: { setPointerCapture() {} },
       pointerId: id,
       clientY: y,
@@ -601,6 +617,32 @@ describe('useSwipeDown fixtures (mouse/pen pointers, pose rebase, cancel, legacy
     reduced.handlers.pointerup(pointer('pointerup', 220, 3000))
     expect(reduced.detents).toEqual([1])
     reduced.stop()
+  })
+
+  it('ignores pointerdowns inside labels, form controls and no-swipe rows, still dragging blank areas', () => {
+    const targetMatching = (matched: string) => ({
+      closest: (selector: string) => (selector.split(',').map(part => part.trim()).includes(matched) ? {} : null),
+      parentElement: null as null,
+      scrollTop: 0,
+    })
+    for (const matched of ['label', 'input', 'select', 'button', 'a', '[data-no-swipe]']) {
+      const ignored = mount()
+      ignored.handlers.pointerdown(pointer('pointerdown', 200, 0, 'mouse', 1, targetMatching(matched)))
+      ignored.handlers.pointermove(pointer('pointermove', 360, 100, 'mouse', 1, targetMatching(matched)))
+      ignored.handlers.pointerup(pointer('pointerup', 360, 2000, 'mouse', 1, targetMatching(matched)))
+      expect(ignored.dragging.value, matched).toBe(false)
+      expect(ignored.raw.value, matched).toBe(0)
+      expect(ignored.dismissed, matched).toEqual([])
+      ignored.stop()
+    }
+
+    const blank = mount({ detents: () => null })
+    blank.handlers.pointerdown(pointer('pointerdown', 200, 0, 'mouse', 2, targetMatching('span')))
+    expect(blank.dragging.value).toBe(true)
+    blank.handlers.pointermove(pointer('pointermove', 300, 100, 'mouse', 2, targetMatching('span')))
+    blank.handlers.pointerup(pointer('pointerup', 300, 2000, 'mouse', 2, targetMatching('span')))
+    expect(blank.dismissed).toEqual([100])
+    blank.stop()
   })
 
   it('rebases a drag on the current rendered pose (interrupted settle) and reverses cleanly', () => {

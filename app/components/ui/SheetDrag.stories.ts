@@ -2,8 +2,9 @@ import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import UiSheet from './Sheet.vue'
 import UiButton from './Button.vue'
+import UiCheckList from './CheckList.vue'
 import { rubberBand } from '../../utils/sheetDrag'
-import { swipeTouch, touchAvailable } from '../../../.storybook/touch'
+import { clickMouse, swipeTouch, touchAvailable } from '../../../.storybook/touch'
 
 // Isolated opt-in drag fixture: half/full resting heights (no half-open Book state), elastic
 // over-drag, pointer/touch release, model changes that keep history/focus, the window resize
@@ -249,6 +250,61 @@ export const LegacyUntouched: Story = {
     await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull())
   },
 }
+
+const CHECK_OPTIONS = [
+  { id: 'ida', label: 'Ida Berg', sublabel: 'Reads with you' },
+  { id: 'clara', label: 'Clara Nowak' },
+]
+
+/**
+ * A UiCheckList inside a sheet: tapping the row's label text (not only its 28 px input) ticks it,
+ * and dragging from blank content still moves the sheet. Covers the pointer-capture path; touch is
+ * covered by the composable fixtures.
+ */
+export const CheckListRowTapAndBlankDrag: Story = {
+  render: args => ({
+    components: { UiSheet, UiButton, UiCheckList },
+    setup: () => ({ args, open: ref(false), detent: ref<number | string>(1), chosen: ref<string[]>([]), options: CHECK_OPTIONS }),
+    template: `
+      <div class="flex min-h-[560px] items-center justify-center bg-surface">
+        <UiButton tone="secondary" @click="open = true">Open sheet</UiButton>
+        <UiSheet v-bind="args" v-model:open="open" v-model:detent="detent">
+          <p data-testid="dragSheet.blank" class="py-md text-body text-ink-muted">Drag from here to move the sheet.</p>
+          <UiCheckList v-model="chosen" label="Members" testid="sheetCheckList" :options="options" no-filter />
+        </UiSheet>
+        <output data-testid="detent">{{ detent }}</output>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const dialog = await openSheet(canvasElement)
+    const ida = within(dialog).getByRole('checkbox', { name: /Ida/ })
+    const clara = within(dialog).getByRole('checkbox', { name: /Clara/ })
+    await expect(ida).not.toBeChecked()
+    await expect(clara).not.toBeChecked()
+
+    // A real mouse pointerdown on the label text (a span inside the label) must not start a sheet
+    // drag or capture the pointer: the click still reaches the label and toggles its checkbox.
+    const clickRowText = async (text: string) => {
+      const target = within(dialog).getByText(text)
+      if (!(await clickMouse(target))) await userEvent.click(target)
+    }
+    await clickRowText('Ida Berg')
+    await expect(ida).toBeChecked()
+    await expect(within(dialog).getByTestId('sheetCheckList.count')).toHaveTextContent('1 selected')
+    await clickRowText('Reads with you')
+    await expect(ida).not.toBeChecked()
+    await expect(within(dialog).getByTestId('sheetCheckList.count')).toHaveTextContent('0 selected')
+
+    // Blank sheet content between the header and rows still drags to the half detent.
+    await dragPointer(within(dialog).getByTestId('dragSheet.blank'), 220, 'mouse', 6)
+    await waitFor(() => expect(canvas.getByTestId('detent')).toHaveTextContent('0.5'))
+    await waitFor(() => expect(readNumber(dialog, '--sheet-progress')).toBeCloseTo(0.5, 1))
+  },
+}
+
+/** The checkbox-row tap and blank drag story in the night theme. */
+export const NightCheckListRowTapAndBlankDrag: Story = { ...CheckListRowTapAndBlankDrag, globals: { theme: 'night' } }
 
 /** A change of the sheet's ceiling (as keyboard/rotation does) re-resolves the detents. */
 export const ResolvesOnViewportChange: Story = {

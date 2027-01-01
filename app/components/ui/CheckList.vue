@@ -99,7 +99,7 @@ function set(id: string, on: boolean) {
           :data-testid="`${testid}.option.${option.id}`"
           @update:model-value="set(option.id, $event)"
         >
-          <span class="flex items-center gap-ms" :class="full && !model.includes(option.id) && 'opacity-50'">
+          <span class="flex items-center gap-ms">
             <span v-if="$slots.face" class="flex shrink-0" aria-hidden="true"><slot name="face" :option="option" /></span>
             <span class="flex min-w-0 flex-col">
               <span class="break-words text-body text-ink">{{ option.label }}</span>
