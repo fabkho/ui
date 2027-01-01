@@ -202,7 +202,45 @@ function play(direction: Direction) {
 }
 
 /** The motion is over: let go of the animations (the palette stands as its style says), or of the palette. */
+// ------------------------------------------------- a tap on a moving palette is no tap
+//
+// The card rides the keyboard (and springs back from a swipe) on a `transform` transition. While that transition
+// runs, the control under the finger is not the one the eye picked a moment ago (Einkauf's add palette report,
+// 2026-12-30: the confirm slipped into the plus's place and added the item with the old count). So while a
+// transform transition runs on the card, every tap aimed inside it is swallowed — before it reaches the control —
+// and `pointerdown`'s default is prevented too, so a field that already has the keyboard keeps it. A tap after the
+// card stands works exactly as before; keyboard input is never touched.
+let movingTransitions = 0
+
+/** The transform transitions in flight on the card (a count so an interrupted transition cannot clear early). */
+function onTransitionRun(event: TransitionEvent) {
+  if (event.target !== palette.value || event.propertyName !== 'transform') return
+  movingTransitions += 1
+  palette.value?.setAttribute('data-moving', '')
+}
+
+/** One transform transition ended or was cancelled: only a card with nothing in flight is still again. */
+function onTransitionStop(event: TransitionEvent) {
+  if (event.target !== palette.value || event.propertyName !== 'transform') return
+  movingTransitions = Math.max(0, movingTransitions - 1)
+  if (movingTransitions === 0) palette.value?.removeAttribute('data-moving')
+}
+
+/** A pointer landing on a card that is still moving is nobody's tap (preventDefault keeps the field's keyboard). */
+function swallowWhileMoving(event: Event) {
+  if (!palette.value?.hasAttribute('data-moving')) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+/** The card is back at rest (closed, or opening again): the next open starts still. */
+function resetMoving() {
+  movingTransitions = 0
+  palette.value?.removeAttribute('data-moving')
+}
+
 function settle(direction: Direction) {
+  if (direction === 'close') resetMoving()
   for (const animation of animations) animation.cancel()
   animations = []
   running = null
@@ -217,6 +255,7 @@ watch(
   open,
   async (isOpen) => {
     if (!import.meta.client) return
+    resetMoving()
     if (isOpen) {
       window.addEventListener('keydown', onWindowKeydown)
       closing.value = false
@@ -248,6 +287,7 @@ watch(
 
 onBeforeUnmount(() => {
   if (!import.meta.client) return
+  resetMoving()
   window.removeEventListener('keydown', onWindowKeydown)
   for (const animation of animations) animation.cancel()
 })
@@ -285,6 +325,13 @@ const { style: paletteStyle } = usePaletteKeyboard(() => open.value, palette, { 
       :style="paletteStyle"
       :data-testid="`${testid}Palette`"
       v-on="handlers"
+      @transitionrun="onTransitionRun"
+      @transitionend="onTransitionStop"
+      @transitioncancel="onTransitionStop"
+      @pointerdown.capture="swallowWhileMoving"
+      @touchstart.capture="swallowWhileMoving"
+      @mousedown.capture="swallowWhileMoving"
+      @click.capture="swallowWhileMoving"
     >
       <!--
         The answers, nearest the query at the bottom; the app's list scrolls in here. A panel shows them only

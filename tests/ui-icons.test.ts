@@ -76,6 +76,17 @@ describe('the icon set', () => {
     expect(listed).toContain('sort')
   })
 
+  it('draws phone and bellOff from Lucide', () => {
+    expect(lucideIconId('phone')).toBe('lucide:phone')
+    expect(lucideIconId('bellOff')).toBe('lucide:bell-off')
+    for (const name of ['phone', 'bellOff']) {
+      expect(names).toContain(name)
+      expect(listed).toContain(name)
+    }
+    expect(bundledLucideIcons).toContain('lucide:phone')
+    expect(bundledLucideIcons).toContain('lucide:bell-off')
+  })
+
   it('lets an app draw a name itself through ui.icons, before the layer drawing', () => {
     expect(icon).toContain('v-if="override"')
     expect(icon).toContain('useAppConfig().ui')

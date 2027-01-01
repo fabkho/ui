@@ -33,7 +33,11 @@ export default defineAppConfig({
      * `fixed` and `overlay` force the standard round-close `UiSheetHeader` (above the body, or over it).
      * An app switches its sheets here; one sheet opts in with `headerMode`.
      */
-    sheet: { headerMode: 'legacy' as 'legacy' | 'fixed' | 'overlay' },
+    sheet: {
+      headerMode: 'legacy' as 'legacy' | 'fixed' | 'overlay' | 'none',
+      /** `UiSheet`'s standard header layout (when `headerMode` is `fixed`/`overlay`): `centered` keeps the round ✕ left and centred title; `title` is the Friends-style left title with top-right close. */
+      headerLayout: 'centered' as 'centered' | 'title',
+    },
     text: {
       /** A sheet's and a dialog's way out. */
       cancel: 'Cancel',
@@ -41,6 +45,8 @@ export default defineAppConfig({
       close: 'Close',
       /** A sheet's dialog name when it has no title yet (empty or still loading). */
       sheet: 'Sheet',
+      /** A floating toast's (UiUndoToast) dismiss control's accessible name. */
+      dismiss: 'Dismiss',
       /** A button that writes, while the device has no connection (UiButton `offline`). */
       offline: 'Offline',
       /** After the first author when a cover names fewer than all of them. */

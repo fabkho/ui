@@ -34,6 +34,7 @@
   --color-surface: #808080;
   --color-veil: #808080;
   --duration-exit: 250ms;
+  --duration-caret: 250ms;
   --duration-gentle: 250ms;
   --duration-instant: 250ms;
   --duration-keyboard: 250ms;
@@ -65,6 +66,7 @@
   --shadow-float: none;
   --shadow-palette: none;
   --shadow-raised: none;
+  --shadow-sheet: none;
   --size-avatar-xl: 8px;
   --size-avatar: 16px;
   --size-button-md: 16px;
@@ -94,6 +96,7 @@
   --size-tab-icon: 16px;
   --size-tab: 16px;
   --size-touch: 16px;
+  --spacing-bar: 16px;
   --spacing-bar-top: 16px;
   --spacing-float-above: 16px;
   --spacing-grabber: 16px;

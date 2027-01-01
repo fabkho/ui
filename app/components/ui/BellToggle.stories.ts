@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook-vue/nuxt'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import UiBellToggle from './BellToggle.vue'
+import { fitsTheScreen, largeText, textIsWhole } from '../../../.storybook/large-text'
 /** The bell's WAAPI swings on the glyph (CSS colour transitions are not a ring). */
 const swings = (button: Element) =>
   button.querySelector('.glyph')!.getAnimations().filter((a) => !('transitionProperty' in a))
@@ -14,7 +15,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'The notifications toggle from Vue Bits’ BellToggle: “Notify me” / “You’ll be notified” in a clipped pill whose width is measured from the longer label (ResizeObserver), the label cross-fading and the pill spring-resizing; switching on rings the bell with sound waves (or a separate clapper) and a new count wobbles it while the badge pops (`9+` past nine). `pressed`/`defaultPressed` work controlled or uncontrolled, `@change` carries the next state, `aria-pressed` carries it for assistive tech and `label` (or the off label) names the button. Colours default to the theme tokens and can be overridden; Reduce Motion jumps the state and the clip without spring or ring.',
+          'The notifications toggle from Vue Bits’ BellToggle: “Notify me” / “You’ll be notified” in a clipped pill whose width is measured from the longer label (ResizeObserver), the label cross-fading and the pill spring-resizing; switching on rings the bell with sound waves (or a separate clapper) and a new count wobbles it while the badge pops (`9+` past nine). `pressed`/`defaultPressed` work controlled or uncontrolled, `@change` carries the next state, `aria-pressed` carries it for assistive tech and `label` (or the off label) names the button. Colours default to the theme tokens and can be overridden; Reduce Motion jumps the state and the clip without spring or ring. Sizes, labels, badge and waves are rem, so they follow the root font size; long labels wrap inside the pill. Attributes (`data-testid`, `id`, `aria-*`, listeners) go to the inner button; `class` and `style` stay on the root wrapper.',
       },
     },
   },
@@ -198,6 +199,143 @@ export const Sizes: Story = {
         <UiBellToggle v-bind="args" size="lg" pressed :count="12" />
       </div>`,
   }),
+}
+
+/**
+ * The three sizes at 100 %: md is 44 px, sm 36 px and lg 52 px; type is 13.5 / 12.5 / 15 px. These are the
+ * defaults the rem metrics preserve at a 16 px root.
+ */
+export const DefaultSizes: Story = {
+  render: Sizes.render,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const buttons = canvas.getAllByRole('button')
+    expect(buttons).toHaveLength(3)
+    const expected = [
+      { height: 36, fontSize: 12.5 },
+      { height: 44, fontSize: 13.5 },
+      { height: 52, fontSize: 15 },
+    ]
+    for (const [index, spec] of expected.entries()) {
+      const button = buttons[index]
+      const rect = button.getBoundingClientRect()
+      expect(Math.abs(rect.height - spec.height), `size ${index} height`).toBeLessThanOrEqual(1)
+      expect(parseFloat(getComputedStyle(button).fontSize), `size ${index} font`).toBeCloseTo(spec.fontSize, 1)
+    }
+  },
+}
+
+/** `data-testid`, `data-*`, `id`, `aria-describedby` and other attributes go to the inner button; the root keeps only class and style. */
+export const AttrsForwarded: Story = {
+  args: { count: 2 },
+  render: (args) => ({
+    components: { UiBellToggle },
+    setup: () => ({ args }),
+    template: `
+      <div>
+        <UiBellToggle
+          v-bind="args"
+          data-testid="bell.md"
+          data-foo="bar"
+          id="notify-toggle"
+          aria-describedby="notify-hint"
+        />
+        <span id="notify-hint" class="sr-only">Turns chapter notifications on or off</span>
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = canvas.getByTestId('bell.md')
+    const root = button.closest('.bell') as HTMLElement
+    await expect(button).toHaveAttribute('data-testid', 'bell.md')
+    await expect(button).toHaveAttribute('data-foo', 'bar')
+    await expect(button).toHaveAttribute('id', 'notify-toggle')
+    await expect(button).toHaveAttribute('aria-describedby', 'notify-hint')
+    expect(root.hasAttribute('data-testid')).toBe(false)
+    expect(root.hasAttribute('data-foo')).toBe(false)
+    expect(root.hasAttribute('id')).toBe(false)
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(button)
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(root).toHaveAttribute('data-on', 'true')
+  },
+}
+
+/**
+ * The text at 200 % (WCAG 1.4.4, 1.4.10): the pill grows with the root font size, the label and icon stay
+ * whole inside it, nothing leaves the screen and clicking still toggles.
+ */
+export const LargeText: Story = {
+  decorators: [largeText],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    expect(rootFontSize).toBeGreaterThan(16)
+    const button = canvas.getByRole('button', { name: 'Notify me' })
+    const rect = button.getBoundingClientRect()
+    expect(rect.height).toBeGreaterThanOrEqual(rootFontSize * 2.5)
+    const label = button.querySelector('.label-off') as HTMLElement
+    await expect(label).toBeVisible()
+    expect(textIsWhole(label)).toBe(true)
+    const icon = button.querySelector('.icon-wrap') as HTMLElement
+    const iconRect = icon.getBoundingClientRect()
+    expect(iconRect.width).toBeGreaterThanOrEqual(rootFontSize * 0.9)
+    expect(iconRect.left).toBeGreaterThanOrEqual(rect.left - 1)
+    expect(iconRect.right).toBeLessThanOrEqual(rect.right + 1)
+    expect(iconRect.top).toBeGreaterThanOrEqual(rect.top - 1)
+    expect(iconRect.bottom).toBeLessThanOrEqual(rect.bottom + 1)
+    await expect(fitsTheScreen()).toBe(true)
+    await userEvent.click(button)
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(button.closest('.bell')).toHaveAttribute('data-on', 'true')
+  },
+}
+
+/**
+ * Long German labels in a 320 px column: the labels wrap inside the pill instead of being cut off, the button
+ * never exceeds the column, the clip stays valid and clicking toggles without overflow.
+ */
+export const LongLabels: Story = {
+  args: {
+    label: 'Benachrichtigungen',
+    offLabel: 'Benachrichtige mich über jedes neue Kapitel',
+    onLabel: 'Du wirst über jedes neue Kapitel benachrichtigt',
+    count: 3,
+  },
+  render: (args) => ({
+    components: { UiBellToggle },
+    setup: () => ({ args }),
+    template: `
+      <div data-testid="frame" style="width: 320px; max-width: 100%;">
+        <UiBellToggle v-bind="args" />
+      </div>`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const root = canvasElement.querySelector('.bell') as HTMLElement
+    const button = canvas.getByRole('button', { name: /Benachrichtige mich über jedes neue Kapitel/ })
+    const offLabel = button.querySelector('.label-off') as HTMLElement
+    const onLabel = button.querySelector('.label-on') as HTMLElement
+    await expect(fitsTheScreen()).toBe(true)
+    await waitFor(() => {
+      const clip = root.style.getPropertyValue('--bt-clip')
+      expect(clip).toMatch(/^-?\d+(\.\d+)?px$/)
+    })
+    expect(button.getBoundingClientRect().width).toBeLessThanOrEqual(320)
+    expect(offLabel.scrollWidth).toBeLessThanOrEqual(offLabel.clientWidth + 1)
+    expect(getComputedStyle(offLabel).whiteSpace).toBe('normal')
+    const lineHeight = parseFloat(getComputedStyle(offLabel).lineHeight)
+    expect(offLabel.getBoundingClientRect().height).toBeGreaterThan(lineHeight)
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1)
+    await userEvent.click(button)
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(onLabel).toBeVisible())
+    expect(onLabel.scrollWidth).toBeLessThanOrEqual(onLabel.clientWidth + 1)
+    expect(textIsWhole(onLabel)).toBe(true)
+    expect(button.getBoundingClientRect().width).toBeLessThanOrEqual(320)
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1)
+    await expect(fitsTheScreen()).toBe(true)
+  },
 }
 
 export const Night: Story = { args: { pressed: true, count: 5 }, globals: { theme: 'night' } }

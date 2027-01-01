@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  createDocumentToken,
   inheritLayerHref,
   isLiveLayerMarker,
   isUntrustedLayerMarker,
@@ -375,5 +376,52 @@ describe('legacy same-address cold cleanup', () => {
     expect(normalizeColdState(null, { basePath: '/', pathname: '/', search: '', hash: '', displayedHref: origin + '/', origin })).toEqual({
       kind: 'none',
     })
+  })
+})
+
+describe('createDocumentToken (useBackDismiss randomUUID guard)', () => {
+  const bytes = () => {
+    const filled = new Uint8Array(16)
+    for (let i = 0; i < filled.length; i++) filled[i] = i + 1
+    return filled
+  }
+
+  it('uses randomUUID only when it is really a function', () => {
+    const getRandomValues = vi.fn((array: Uint8Array) => array)
+    expect(createDocumentToken({ randomUUID: () => 'uuid-123', getRandomValues })).toBe('uuid-123')
+    expect(getRandomValues).not.toHaveBeenCalled()
+  })
+
+  it('falls back to getRandomValues when randomUUID is present but not a function', () => {
+    const cryptoLike = { randomUUID: undefined, getRandomValues: (array: Uint8Array) => { array.set(bytes()); return array } }
+    const token = createDocumentToken(cryptoLike)
+    expect(token).toBe(`ui-${Array.from({ length: 16 }, (_, i) => (i + 1).toString(16).padStart(2, '0')).join('')}`)
+  })
+
+  it('falls back to getRandomValues when randomUUID throws or returns nothing usable', () => {
+    const getRandomValues = (array: Uint8Array) => { array.set(bytes()); return array }
+    const throwing = createDocumentToken({ randomUUID: () => { throw new Error('insecure') }, getRandomValues })
+    expect(throwing).toMatch(/^ui-[0-9a-f]{32}$/)
+    const empty = createDocumentToken({ randomUUID: () => '', getRandomValues })
+    expect(empty).toMatch(/^ui-[0-9a-f]{32}$/)
+    const notString = createDocumentToken({ randomUUID: () => 42, getRandomValues })
+    expect(notString).toMatch(/^ui-[0-9a-f]{32}$/)
+  })
+
+  it('falls back to the timestamp/Math.random token when no crypto method answers', () => {
+    const hide = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    try {
+      const noCrypto = createDocumentToken({ randomUUID: undefined })
+      const emptyCrypto = createDocumentToken({})
+      const throwingCrypto = createDocumentToken({ getRandomValues: () => { throw new Error('blocked') } })
+      for (const token of [noCrypto, emptyCrypto, throwingCrypto]) expect(token).toMatch(/^ui-\d+-[a-z0-9]+$/)
+    } finally {
+      hide.mockRestore()
+    }
+  })
+
+  it('reads the global crypto when no source is passed', () => {
+    expect(typeof createDocumentToken()).toBe('string')
+    expect(createDocumentToken().length).toBeGreaterThan(0)
   })
 })

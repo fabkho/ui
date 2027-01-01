@@ -273,3 +273,40 @@ export function staleSkipStep(skipped: number): { skip: boolean; skipped: number
   if (skipped >= MAX_STALE_SKIPS) return { skip: false, skipped: 0 }
   return { skip: true, skipped: skipped + 1 }
 }
+/** What a per-document token needs from `crypto`; both members are optional (old WebViews, test shims). */
+export type DocumentTokenCrypto = {
+  randomUUID?: unknown
+  getRandomValues?: (array: Uint8Array) => Uint8Array
+}
+
+/**
+ * The per-document layer stack token. `randomUUID` is used only when it really is a function (an insecure context or
+ * an old WebView can expose the name without it), else 16 random bytes from `getRandomValues` as hex, else the
+ * timestamp/Math.random fallback — never a throw from a missing or refusing crypto object.
+ */
+export function createDocumentToken(
+  cryptoSource: DocumentTokenCrypto | undefined = typeof globalThis !== 'undefined'
+    ? (globalThis.crypto as DocumentTokenCrypto | undefined)
+    : undefined,
+): string {
+  if (cryptoSource && typeof cryptoSource.randomUUID === 'function') {
+    try {
+      const token = (cryptoSource.randomUUID as () => unknown)()
+      if (typeof token === 'string' && token) return token
+    } catch {
+      // A crypto object that throws falls through to getRandomValues, then to the fallback.
+    }
+  }
+  if (cryptoSource && typeof cryptoSource.getRandomValues === 'function') {
+    try {
+      const bytes = new Uint8Array(16)
+      cryptoSource.getRandomValues(bytes)
+      let hex = ''
+      for (const byte of bytes) hex += byte.toString(16).padStart(2, '0')
+      return `ui-${hex}`
+    } catch {
+      // Same as above: the fallback always answers.
+    }
+  }
+  return `ui-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}

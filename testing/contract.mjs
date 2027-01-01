@@ -38,6 +38,7 @@ export const OWN_VARIABLES = [
   '--sheet-room',
   '--sheet-detent-height',
   '--sheet-progress',
+  '--sheet-offset',
   '--dialog-lift',
   '--dialog-room',
   '--keyboard-inset',
@@ -116,6 +117,7 @@ export const OPTIONAL_VARIABLES = [
   '--composer-tone-accent-fg',
   '--composer-tone-quiet-bg',
   '--composer-tone-quiet-fg',
+  '--spacing-sheet-card',
 ]
 
 const read = (path) => readFileSync(path, 'utf8')
