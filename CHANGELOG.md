@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/fabkho/ui/compare/v0.17.0...v0.18.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** add sort icon and UiRoundButton pressed state ([#76](https://github.com/fabkho/ui/issues/76)) ([039c51b](https://github.com/fabkho/ui/commit/039c51b5a724ae823b376f3e838bb6e8bfbd50d9))
+
 ## [0.17.0](https://github.com/fabkho/ui/compare/v0.16.0...v0.17.0) (2026-12-29)
 
 
